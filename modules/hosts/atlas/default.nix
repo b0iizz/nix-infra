@@ -1,6 +1,7 @@
 # Home server (ASUS PRIME N100I-D D4, Intel N100): NAS, web pages, Minecraft
-# servers, Jellyfin and the like. Running: copyparty, and a Fabric 26.3
-# Minecraft server with performance mods at mc.greb.es (role `minecraft-server`).
+# servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
+# Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
+# and Jellyfin with Quick Sync (role `jellyfin`, not published yet).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -19,6 +20,7 @@
       "disko-raid"
       "copyparty"
       "minecraft-server"
+      "jellyfin"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -96,6 +98,22 @@
         services.copyparty.settings = {
           bname = "nas.grebes.net";
           doctitle = "nas.grebes.net";
+        };
+
+        # Jellyfin reads the family's video and music read-only (ACLs, see
+        # modules/roles/jellyfin.nix); port 8096 is open on every interface:
+        # the LAN, for the setup wizard and for playing at home without the
+        # detour over phoebe, and the WireGuard tunnels (hub, edge)
+        jellyfin.mediaPaths = [
+          "/data/share/video"
+          "/data/share/music"
+        ];
+        networking.firewall.allowedTCPPorts = [ 8096 ];
+        # ffmpeg runs in the service's cgroup: a transcode may not starve
+        # Minecraft, which has 4 GiB of the 8 for itself
+        systemd.services.jellyfin.serviceConfig = {
+          MemoryHigh = "2G";
+          MemoryMax = "3G";
         };
 
         # 8 GiB of RAM for Minecraft and Jellyfin: a 24 GiB swap partition
