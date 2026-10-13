@@ -6,8 +6,9 @@
 # - fail2ban: NixOS's `sshd` jail, plus `nginx-abuse` on the per service logs
 #   of the public proxy (modules/public-proxy/nginx.nix): 20 answers of
 #   400/401/403/404 within a minute ban the address for 10 minutes, doubling
-#   with every repeat. Bans use nftables sets of fail2ban's own; they survive
-#   a deploy because fail2ban restarts and re-applies them.
+#   with every repeat; GET requests for /Images/ do not count (Jellyfin). Bans
+#   use nftables sets of fail2ban's own; they survive a deploy because
+#   fail2ban restarts and re-applies them.
 # - nginx: 30 requests/s per client address (burst 100, then 429) and
 #   `Strict-Transport-Security` for a year. Only if nginx is enabled.
 # - nftables with `filterForward`: a WireGuard hub (modules/wireguard.nix)
@@ -39,6 +40,9 @@
           # one failure per log line; <HOST> is the first field of `combined`.
           # fail2ban cuts the timestamp out first, so skip to the request
           filter.Definition.failregex = ''^<HOST> [^"]*"[^"]*" (400|401|403|404) '';
+          # a picture that does not exist (Jellyfin asks for artwork of every item,
+          # also a user without an avatar) is no sign of a scan
+          filter.Definition.ignoreregex = ''^<HOST> [^"]*"GET [^ "]*/Images/'';
           settings = {
             # NixOS defaults to the journal, which ignores `logpath`
             backend = "auto";
