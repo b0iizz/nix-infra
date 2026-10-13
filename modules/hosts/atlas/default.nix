@@ -22,6 +22,7 @@
       "minecraft-server"
       "jellyfin"
       "jellyfin-theme"
+      "ingest"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [

@@ -94,6 +94,23 @@ in
         # a VPS has no persistent firmware variables to rely on
         boot.loader.efi.canTouchEfiVariables = false;
 
+        # thebeast reaches atlas through here (role `ingest`): a login that
+        # can forward to atlas's hub address, port 22, and do nothing else
+        users.groups.ingest-jump = { };
+        users.users.ingest-jump = {
+          isSystemUser = true;
+          group = "ingest-jump";
+          shell = "/run/current-system/sw/bin/nologin";
+          openssh.authorizedKeys.keys =
+            let
+              pub = ../atlas/ingest.pub;
+            in
+            lib.optional (builtins.pathExists pub) (
+              ''restrict,port-forwarding,permitopen="${lib.head config.wireguard.resolved.hub.members.atlas.addresses}:22" ''
+              + lib.fileContents pub
+            );
+        };
+
         # 1.8 GiB of RAM and nginx: some swap on disk, zram in front of it
         disko-layouts.swap.size = "2GiB";
         zramSwap.enable = true;
