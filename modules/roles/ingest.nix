@@ -36,15 +36,17 @@
         );
       };
 
-      # A+ adds to the ACLs the jellyfin role sets on the same folders
+      # A+ adds to the ACLs the jellyfin role sets on the same folders; the mask is
+      # set by hand, else it stays r-x and cuts `ingest` down to read-only
       systemd.tmpfiles.rules =
         map
           (
             d:
             let
               acl = "u:ingest:rwX,u:${config.services.copyparty.user}:rX";
+              dacl = "d:u:ingest:rwX,d:u:${config.services.copyparty.user}:rX";
             in
-            "A+ ${share}/${d} - - - - ${acl},d:${acl}"
+            "A+ ${share}/${d} - - - - ${acl},m::rwx,${dacl},d:m::rwx"
           )
           [
             "video"
