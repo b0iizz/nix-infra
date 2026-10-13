@@ -7,13 +7,12 @@
 #
 #   roles = [ "ingest" ];   # atlas, with the jellyfin and copyparty roles
 #
-# Files arrive owned by `ingest` with read ACLs for copyparty (it serves
-# them) and Jellyfin (from its own role). rsync chmods what it creates to the
+# Files arrive owned by `ingest` with an ACL for copyparty (it serves
+# them) and a read one for Jellyfin (from its own role). rsync chmods what it creates to the
 # mode on thebeast, and chmod resets the ACL mask to the group bits (0700 hides
 # a folder from copyparty), so each sync ends by setting the mask back to rwx.
-# ponytail: the web UI cannot rename or
-# delete them; chown -R copyparty the folder as root if that is ever wanted
-# (chmod from the sender would break on the folders copyparty owns).
+# Copyparty has rwX on them, so the web UI can upload, rename and delete there.
+# ponytail: it cannot chmod them, as it does not own them.
 {
   flake.modules.nixos.ingest =
     {
@@ -53,8 +52,8 @@
           (
             d:
             let
-              acl = "u:ingest:rwX,u:${config.services.copyparty.user}:rX";
-              dacl = "d:u:ingest:rwX,d:u:${config.services.copyparty.user}:rX";
+              acl = "u:ingest:rwX,u:${config.services.copyparty.user}:rwX";
+              dacl = "d:u:ingest:rwX,d:u:${config.services.copyparty.user}:rwX";
             in
             "A+ ${share}/${d} - - - - ${acl},m::rwx,${dacl},d:m::rwx"
           )
