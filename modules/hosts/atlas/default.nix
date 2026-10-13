@@ -95,6 +95,25 @@
           # per request; bounds what a stolen login can fill in one go
           maxBodySize = "50G";
         };
+
+        # Jellyfin through the gateway phoebe, at fin.greb.es (the default
+        # zone) and video.grebes.net
+        publicProxy.expose.jellyfin = {
+          subdomain = "fin";
+          domains = [ "video.grebes.net" ];
+          port = 8096;
+          # images and subtitles that users upload
+          maxBodySize = "20M";
+          nginx.locationConfig = ''
+            # video goes through as it comes, and a transcode may need a while
+            # to start
+            proxy_buffering off;
+            proxy_read_timeout 300s;
+            # the web UI asks for a grid of posters at once: more than the
+            # gateway's burst of 100, at the same rate of 30 per second
+            limit_req zone=public_facing burst=400 nodelay;
+          '';
+        };
         # in the page titles instead of the host name
         services.copyparty.settings = {
           bname = "nas.grebes.net";
