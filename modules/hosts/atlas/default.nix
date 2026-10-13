@@ -104,6 +104,14 @@
           port = 8096;
           # images and subtitles that users upload
           maxBodySize = "20M";
+          # the login screen's list of users is for the LAN: from the internet
+          # it would hand out the names to anyone, who types theirs instead
+          nginx.serverConfig = ''
+            location = /Users/Public {
+              default_type application/json;
+              return 200 '[]';
+            }
+          '';
           nginx.locationConfig = ''
             # video goes through as it comes, and a transcode may need a while
             # to start
