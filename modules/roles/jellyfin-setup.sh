@@ -188,6 +188,33 @@ while read -r plugin; do
   fi
 done < <(d -c '.plugins | to_entries[]')
 
+# Plugins load when the server starts: restart now, so that what was just
+# installed (or a changed network setting) is there to be configured below.
+if [ "$restart" = 1 ]; then
+  systemctl restart jellyfin.service
+  wait_api
+  restart=0
+fi
+
+# -- plugin settings, by the plugin's name in the dashboard, merged into its
+# configuration. ponytail: the values are in the Nix store, so no passwords;
+# add a file reference (like the users' passwordFile) when one is needed.
+plugins=$(get /Plugins)
+mapfile -t plugin_names < <(d '.pluginSettings | keys[]')
+for name in "${plugin_names[@]}"; do
+  id=$(jq -r --arg n "$name" '[.[] | select(.Name == $n) | .Id][0] // empty' <<<"$plugins")
+  if [ -z "$id" ]; then
+    echo "plugin $name is not installed: declare it in jellyfin.plugins, by the name the dashboard shows" >&2
+    exit 1
+  fi
+  conf=$(get "/Plugins/$id/Configuration")
+  new=$(jq -c --argjson want "$(d -c --arg n "$name" '.pluginSettings[$n]')" '. * $want' <<<"$conf")
+  if [ "$new" != "$(jq -c . <<<"$conf")" ]; then
+    send POST "/Plugins/$id/Configuration" "$new" >/dev/null
+    changed "plugin $name: settings"
+  fi
+done
+
 # -- users
 # The state file lists the declared users with the hash of the password file
 # last applied; it decides which users to delete when pruning is off, and

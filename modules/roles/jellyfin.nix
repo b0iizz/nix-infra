@@ -34,6 +34,7 @@
 #   jellyfin.libraries.<name> = { type = "movies"; paths = [ "/data/video" ]; };
 #   jellyfin.plugins."Open Subtitles" = "25.0.0.0";   # from the repositories
 #   jellyfin.pluginRepositories.<name> = "https://.../manifest.json";
+#   jellyfin.pluginSettings."TMDb".MaxCastMembers = 7;  # a plugin's configuration
 #   jellyfin.settings.network.KnownProxies = [ "10.77.0.1" ];  # who may set X-Forwarded-For
 #   jellyfin.settings.system.ServerName = "atlas";        # any key of the server's configs
 #   jellyfin.splashscreen = ./login.jpg;
@@ -90,6 +91,7 @@ let
             libraries
             plugins
             pluginRepositories
+            pluginSettings
             settings
             splashscreen
             pruneUsers
@@ -230,6 +232,17 @@ let
           description = "Name to manifest URL, added to the server's repositories.";
         };
 
+        pluginSettings = mkOption {
+          type = types.attrsOf (types.attrsOf types.anything);
+          default = { };
+          example."TMDb".MaxCastMembers = 7;
+          description = ''
+            Plugin name, as the dashboard lists it, to keys of its configuration
+            (the API's `GET /Plugins/<id>/Configuration`), merged into what the
+            plugin has. Values end up in the Nix store: no passwords.
+          '';
+        };
+
         settings = mkOption {
           type = types.attrsOf (types.attrsOf types.anything);
           default = { };
@@ -263,6 +276,7 @@ let
                 jc.users == { }
                 && jc.libraries == { }
                 && jc.plugins == { }
+                && jc.pluginSettings == { }
                 && jc.settings == { }
                 && jc.splashscreen == null
               );
@@ -500,6 +514,10 @@ in
               splashscreen = splash;
               pluginRepositories.test = "http://127.0.0.1:8000/manifest.json";
               plugins."Test Plugin" = "1.0.0.0";
+              pluginSettings = {
+                TMDb.MaxCastMembers = 7;
+                OMDb.CastAndCrew = true;
+              };
             };
             systemd.tmpfiles.settings.media."/media/music".d = { };
 
@@ -546,6 +564,9 @@ in
           machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '.[] | select(.Name==\"Movies\") | .Locations == [\"/media/video\"]'")
           machine.succeed("jf-api GET /System/Configuration/network | jq -e '.KnownProxies == [\"10.0.0.1\"]'")
           machine.succeed("test -d '/var/lib/jellyfin/plugins/Test Plugin_1.0.0.0'")
+          # plugin settings: merged in, the other keys of the plugin kept
+          machine.succeed("jf-api GET /Plugins/$(jf-api GET /Plugins | jq -r '.[] | select(.Name==\"TMDb\") | .Id')/Configuration | jq -e '.MaxCastMembers == 7 and .IncludeAdult == false and .MaxCrewMembers == 15'")
+          machine.succeed("jf-api GET /Plugins/$(jf-api GET /Plugins | jq -r '.[] | select(.Name==\"OMDb\") | .Id')/Configuration | jq -e '.CastAndCrew'")
           # the server's configurations, a library's options, a user's policy and the image
           machine.succeed("jf-api GET /System/Configuration | jq -e '.ServerName == \"testsrv\" and .TrickplayOptions.Interval == 5000 and .TrickplayOptions.ProcessThreads == 1'")
           machine.succeed("jf-api GET /System/Configuration/branding | jq -e '.SplashscreenEnabled and .CustomCss == \"body { color: red; }\"'")
