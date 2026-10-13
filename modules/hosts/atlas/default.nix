@@ -212,6 +212,16 @@
             };
             pluginRepositories."Intro Skipper" =
               "https://raw.githubusercontent.com/intro-skipper/manifest/main/12.0/manifest.json";
+            # Intro Skipper's other settings stay at the plugin's defaults (two
+            # analyses at a time, below-normal priority); only the kinds of
+            # segments it looks for are pinned, all five as chosen
+            pluginSettings."Intro Skipper" = {
+              ScanIntroduction = true;
+              ScanCredits = true;
+              ScanRecap = true;
+              ScanPreview = true;
+              ScanCommercial = true;
+            };
             libraries =
               let
                 # posters and descriptions from the internet, files picked up
