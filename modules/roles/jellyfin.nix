@@ -7,8 +7,12 @@
 # Written for an Intel iGPU of the N100 generation (atlas): the iHD VA-API
 # driver and oneVPL runtime, `qsv` on /dev/dri/renderD128, hardware decoding of
 # every codec the N100 supports, hardware encoding of H.264 and HEVC.
-# `forceEncodingConfig` makes these options the source of truth: transcoding
-# settings changed in the dashboard are reset when the service restarts.
+# The transcoding options are written into the server's encoding configuration
+# by the setup script (`jellyfin.settings.encoding`, derived from them), so a
+# change in the dashboard lasts until the script runs again. The NixOS module's
+# own `forceEncodingConfig` is off then: it replaces encoding.xml at every start,
+# which would wipe the keys that the script merges in and leave a backup file
+# each time.
 #
 # State (database, metadata, plugins) is in /var/lib/jellyfin and survives the
 # wiped root through `persist`.
@@ -30,7 +34,9 @@
 #   jellyfin.libraries.<name> = { type = "movies"; paths = [ "/data/video" ]; };
 #   jellyfin.plugins."Open Subtitles" = "25.0.0.0";   # from the repositories
 #   jellyfin.pluginRepositories.<name> = "https://.../manifest.json";
-#   jellyfin.knownProxies = [ "10.77.0.1" ];          # who may set X-Forwarded-For
+#   jellyfin.settings.network.KnownProxies = [ "10.77.0.1" ];  # who may set X-Forwarded-For
+#   jellyfin.settings.system.ServerName = "atlas";        # any key of the server's configs
+#   jellyfin.splashscreen = ./login.jpg;
 #   jellyfin.pruneUsers = true;
 #
 # The script has an account of its own (`jellyfin.admin`, named "admin"): the
@@ -51,9 +57,10 @@
 # for Jellyfin until then; run `systemd-tmpfiles --create --prefix=<folder>`.
 # Upgrade to a timer if that happens often.
 #
-# ponytail: no tone mapping through OpenCL (needs intel-compute-runtime), so
-# HDR to SDR transcodes use the CPU; no low-power encoding (needs the i915 GuC
-# and HuC firmware loaded). Add them if HDR files stutter.
+# ponytail: no OpenCL (intel-compute-runtime), so tone mapping is only for HDR10
+# through VPP (`settings.encoding.EnableVppTonemapping`, tried on atlas with a
+# synthetic clip); Dolby Vision and HLG are not tested. No low-power encoding
+# (needs the i915 GuC and HuC firmware loaded). Add them if HDR files stutter.
 #
 # Checked by `nix build .#checks.x86_64-linux.jellyfin-setup`, a VM with a real
 # Jellyfin.
@@ -83,7 +90,8 @@ let
             libraries
             plugins
             pluginRepositories
-            knownProxies
+            settings
+            splashscreen
             pruneUsers
             ;
         }
@@ -155,6 +163,12 @@ let
                   default = null;
                   description = "Names of the libraries the user sees; null is all of them.";
                 };
+                policy = mkOption {
+                  type = types.attrsOf types.anything;
+                  default = { };
+                  example.EnableLiveTvAccess = false;
+                  description = "Keys of the user's policy (the API's `Policy`), merged over the server's.";
+                };
               };
             }
           );
@@ -190,6 +204,12 @@ let
                   type = types.listOf types.str;
                   description = "Folders; Jellyfin needs read access (see `mediaPaths`).";
                 };
+                options = mkOption {
+                  type = types.attrsOf types.anything;
+                  default = { };
+                  example.EnableRealtimeMonitor = true;
+                  description = "Keys of the library's `LibraryOptions` in the API, merged over the server's.";
+                };
               };
             }
           );
@@ -210,10 +230,27 @@ let
           description = "Name to manifest URL, added to the server's repositories.";
         };
 
-        knownProxies = mkOption {
-          type = types.listOf types.str;
-          default = [ ];
-          description = "Addresses of reverse proxies whose X-Forwarded-For is believed. Empty leaves the setting alone.";
+        settings = mkOption {
+          type = types.attrsOf (types.attrsOf types.anything);
+          default = { };
+          example = {
+            system.ServerName = "atlas";
+            network.KnownProxies = [ "10.77.0.1" ];
+          };
+          description = ''
+            The server's own configurations, by name: `system`, `network`,
+            `branding`, `encoding`, `metadata` and `xbmcmetadata`. What is listed
+            is merged into what the server has (objects key by key, lists and
+            values replaced); the rest stays as it is. The keys are the ones of
+            the API (`GET /System/Configuration`), `network` changes restart the
+            server. The dashboard shows the same values.
+          '';
+        };
+
+        splashscreen = mkOption {
+          type = types.nullOr types.path;
+          default = null;
+          description = "Image for the login screen (branding.SplashscreenEnabled), uploaded when it changes.";
         };
       };
 
@@ -222,8 +259,14 @@ let
           {
             assertion =
               declarative
-              || (jc.users == { } && jc.libraries == { } && jc.plugins == { } && jc.knownProxies == [ ]);
-            message = "jellyfin: users, libraries, plugins and knownProxies are applied through the script's account; set `jellyfin.admin.passwordFile`.";
+              || (
+                jc.users == { }
+                && jc.libraries == { }
+                && jc.plugins == { }
+                && jc.settings == { }
+                && jc.splashscreen == null
+              );
+            message = "jellyfin: users, libraries, plugins and settings are applied through the script's account; set `jellyfin.admin.passwordFile`.";
           }
           {
             assertion = !lib.any (n: lib.toLower n == lib.toLower jc.admin.name) (lib.attrNames jc.users);
@@ -233,7 +276,8 @@ let
 
         services.jellyfin = {
           enable = true;
-          forceEncodingConfig = true;
+          # without the script the module's own file is all there is
+          forceEncodingConfig = !declarative;
           hardwareAcceleration = {
             enable = true;
             type = "qsv";
@@ -256,6 +300,47 @@ let
             throttleTranscoding = true;
           };
         };
+
+        # what the module would have put into encoding.xml, merged in by the
+        # setup script instead (see the top)
+        jellyfin.settings.encoding =
+          let
+            t = cfg.transcoding;
+            decode = t.hardwareDecodingCodecs;
+          in
+          lib.mkIf (declarative && cfg.hardwareAcceleration.enable) (
+            {
+              HardwareAccelerationType = cfg.hardwareAcceleration.type;
+              EnableHardwareEncoding = t.enableHardwareEncoding;
+              AllowHevcEncoding = t.hardwareEncodingCodecs.hevc;
+              AllowAv1Encoding = t.hardwareEncodingCodecs.av1;
+              EnableThrottling = t.throttleTranscoding;
+              EnableTonemapping = t.enableToneMapping;
+              EnableSubtitleExtraction = t.enableSubtitleExtraction;
+              H264Crf = t.h264Crf;
+              H265Crf = t.h265Crf;
+              EnableIntelLowPowerH264HwEncoder = t.enableIntelLowPowerEncoding;
+              EnableIntelLowPowerHevcHwEncoder = t.enableIntelLowPowerEncoding;
+              EnableDecodingColorDepth10Hevc = decode.hevc10bit;
+              EnableDecodingColorDepth10HevcRext = decode.hevcRExt10bit;
+              EnableDecodingColorDepth12HevcRext = decode.hevcRExt12bit;
+              HardwareDecodingCodecs = lib.filter (c: decode.${c}) [
+                "h264"
+                "hevc"
+                "mpeg2"
+                "vc1"
+                "vp8"
+                "vp9"
+                "av1"
+              ];
+            }
+            // lib.optionalAttrs (cfg.hardwareAcceleration.device != null) (
+              if cfg.hardwareAcceleration.type == "qsv" then
+                { QsvDevice = cfg.hardwareAcceleration.device; }
+              else
+                { VaapiDevice = cfg.hardwareAcceleration.device; }
+            )
+          );
 
         hardware.graphics = {
           enable = true;
@@ -317,7 +402,12 @@ in
           passwordFile = "/etc/jf-pw/${n}";
           admin = n == "boss";
           libraries = if n == "anni" then [ "Movies" ] else null;
+          policy = lib.optionalAttrs (n == "anni") { EnableLiveTvAccess = false; };
         });
+
+      splash = pkgs.runCommand "splash.jpg" {
+        nativeBuildInputs = [ pkgs.imagemagick ];
+      } "magick -size 64x64 xc:red $out";
 
       # a plugin repository with one empty plugin: the install is the test,
       # not what the plugin does
@@ -343,9 +433,6 @@ in
             virtualisation.cores = 2;
             # Jellyfin 12 refuses to start with less than 2 GiB free in its data folder
             virtualisation.diskSize = 8192;
-            # no GPU in the VM
-            services.jellyfin.hardwareAcceleration.enable = lib.mkForce false;
-            services.jellyfin.transcoding.enableHardwareEncoding = lib.mkForce false;
             networking.firewall.enable = false;
 
             environment.etc = lib.listToAttrs (
@@ -388,13 +475,29 @@ in
                 Movies = {
                   type = "movies";
                   paths = [ "/media/video" ];
+                  options = {
+                    EnableRealtimeMonitor = true;
+                    SaveSubtitlesWithMedia = false;
+                  };
                 };
                 Music = {
                   type = "music";
                   paths = [ "/media/music" ];
                 };
               };
-              knownProxies = [ "10.0.0.1" ];
+              settings = {
+                system = {
+                  ServerName = "testsrv";
+                  TrickplayOptions.Interval = 5000;
+                };
+                network.KnownProxies = [ "10.0.0.1" ];
+                branding = {
+                  SplashscreenEnabled = true;
+                  CustomCss = "body { color: red; }";
+                };
+                encoding.EnableSegmentDeletion = true;
+              };
+              splashscreen = splash;
               pluginRepositories.test = "http://127.0.0.1:8000/manifest.json";
               plugins."Test Plugin" = "1.0.0.0";
             };
@@ -443,6 +546,16 @@ in
           machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '.[] | select(.Name==\"Movies\") | .Locations == [\"/media/video\"]'")
           machine.succeed("jf-api GET /System/Configuration/network | jq -e '.KnownProxies == [\"10.0.0.1\"]'")
           machine.succeed("test -d '/var/lib/jellyfin/plugins/Test Plugin_1.0.0.0'")
+          # the server's configurations, a library's options, a user's policy and the image
+          machine.succeed("jf-api GET /System/Configuration | jq -e '.ServerName == \"testsrv\" and .TrickplayOptions.Interval == 5000 and .TrickplayOptions.ProcessThreads == 1'")
+          machine.succeed("jf-api GET /System/Configuration/branding | jq -e '.SplashscreenEnabled and .CustomCss == \"body { color: red; }\"'")
+          machine.succeed("jf-api GET /System/Configuration/encoding | jq -e '.EnableSegmentDeletion and .HardwareAccelerationType == \"qsv\" and .QsvDevice == \"/dev/dri/renderD128\"'")
+          # the encoding keys survive a restart of Jellyfin (nothing re-applies them)
+          machine.succeed("systemctl restart jellyfin")
+          machine.wait_until_succeeds("jf-api GET /System/Configuration/encoding | jq -e '.EnableSegmentDeletion and .HardwareAccelerationType == \"qsv\"'", timeout=300)
+          machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '.[] | select(.Name==\"Movies\") | .LibraryOptions | (.EnableRealtimeMonitor and (.SaveSubtitlesWithMedia | not))'")
+          machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"anni\") | .Policy.EnableLiveTvAccess | not'")
+          machine.succeed("test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8096/Branding/Splashscreen)\" = 200")
           # passwords work
           machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"joni\",\"Pw\":\"pw-joni\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
 

@@ -98,17 +98,37 @@ if [ "$new" != "$(jq -c . <<<"$conf")" ]; then
   changed "plugin repositories"
 fi
 
-# -- network: the reverse proxies whose X-Forwarded-For is believed
-# ponytail: an empty list leaves whatever the dashboard has set.
-want_proxies=$(d -c .knownProxies)
-if [ "$want_proxies" != '[]' ]; then
-  net=$(get /System/Configuration/network)
-  if [ "$(jq -c .KnownProxies <<<"$net")" != "$want_proxies" ]; then
-    send POST /System/Configuration/network \
-      "$(jq -c --argjson p "$want_proxies" '.KnownProxies = $p' <<<"$net")" >/dev/null
-    changed "known proxies"
-    restart=1
+# -- the server's own configurations (system, network, branding, encoding, ...):
+# the declared keys merged into what the server has.
+# ponytail: a key is only set; when it leaves the list the server keeps the value.
+mapfile -t keys < <(d '.settings | keys[]')
+for key in "${keys[@]}"; do
+  path=/System/Configuration
+  if [ "$key" != system ]; then path=/System/Configuration/$key; fi
+  conf=$(get "$path")
+  new=$(jq -c --argjson want "$(d -c --arg k "$key" '.settings[$k]')" '. * $want' <<<"$conf")
+  if [ "$new" != "$(jq -c . <<<"$conf")" ]; then
+    send POST "$path" "$new" >/dev/null
+    changed "settings $key"
+    # the proxies and ports are read at start
+    if [ "$key" = network ]; then restart=1; fi
   fi
+done
+
+# -- the login screen image, uploaded when its file changes or the server has none
+splash=$(d '.splashscreen // empty')
+splash_hash=$(jq -r '.splash // ""' "$state_file" 2>/dev/null || true)
+if [ -n "$splash" ]; then
+  hash=$(sha256sum <"$splash" | cut -d' ' -f1)
+  has=$(curl -s -o /dev/null -w '%{http_code}' "$base/Branding/Splashscreen" || true)
+  if [ "$hash" != "$splash_hash" ] || [ "$has" != 200 ]; then
+    case $splash in *.png) type=image/png ;; *) type=image/jpeg ;; esac
+    # the API takes the image as base64 text
+    base64 -w0 "$splash" | curl -sS --fail-with-body -X POST -H "@$hdr" -H "Content-Type: $type" \
+      --data-binary @- "$base/Branding/Splashscreen" >/dev/null
+    changed "login screen image"
+  fi
+  splash_hash=$hash
 fi
 
 # -- libraries (created and their paths reconciled, never deleted)
@@ -122,7 +142,7 @@ while read -r lib; do
     send POST "/Library/VirtualFolders?name=$(urlenc "$name")&collectionType=$type&refreshLibrary=true" \
       "$(jq -c '{LibraryOptions: {PathInfos: [.value.paths[] | {Path: .}]}}' <<<"$lib")" >/dev/null
     changed "library $name"
-    continue
+    have=$(get /Library/VirtualFolders | jq -c --arg n "$name" '.[] | select(.Name == $n)')
   fi
   if [ "$(jq -r '.CollectionType // ""' <<<"$have")" != "$type" ]; then
     echo "library $name exists with another type; delete it in the dashboard first" >&2
@@ -143,6 +163,15 @@ while read -r lib; do
       changed "library $name: remove $path"
     fi
   done < <(jq -r '.Locations[]' <<<"$have")
+  # the options, from the server's current state (the paths above are part of it)
+  have=$(get /Library/VirtualFolders | jq -c --arg n "$name" '.[] | select(.Name == $n)')
+  current=$(jq -c .LibraryOptions <<<"$have")
+  merged=$(jq -c --argjson want "$(jq -c .value.options <<<"$lib")" '. * $want' <<<"$current")
+  if [ "$merged" != "$current" ]; then
+    send POST /Library/VirtualFolders/LibraryOptions \
+      "$(jq -nc --arg id "$(jq -r .ItemId <<<"$have")" --argjson o "$merged" '{Id: $id, LibraryOptions: $o}')" >/dev/null
+    changed "library $name: options"
+  fi
 done < <(d -c '.libraries | to_entries[]')
 folders=$(get /Library/VirtualFolders)
 
@@ -196,10 +225,11 @@ for name in "${names[@]}"; do
   fi
   current=$(get "/Users/$id" | jq -c .Policy)
   policy=$(jq -c --argjson ids "$ids" \
+    --argjson extra "$(d -c --arg n "$name" '.users[$n].policy')" \
     --argjson admin "$(d --arg n "$name" '.users[$n].admin')" \
     --argjson disabled "$(d --arg n "$name" '.users[$n].disabled')" \
     --argjson all "$([ "$want" = null ] && echo true || echo false)" \
-    '. + {IsAdministrator: $admin, IsDisabled: $disabled, IsHidden: false, EnableAllFolders: $all, EnabledFolders: $ids}' <<<"$current")
+    '. + $extra + {IsAdministrator: $admin, IsDisabled: $disabled, IsHidden: false, EnableAllFolders: $all, EnabledFolders: $ids}' <<<"$current")
   if [ "$policy" != "$current" ]; then
     send POST "/Users/$id/Policy" "$policy" >/dev/null
     changed "user $name: policy"
@@ -225,7 +255,7 @@ if [ -n "$doomed" ]; then
   done <<<"$doomed"
 fi
 
-jq -nc --argjson u "$new_state" '{users: $u}' >"$state_file.tmp"
+jq -nc --argjson u "$new_state" --arg s "$splash_hash" '{users: $u, splash: $s}' >"$state_file.tmp"
 mv "$state_file.tmp" "$state_file"
 
 if [ "$restart" = 1 ]; then
