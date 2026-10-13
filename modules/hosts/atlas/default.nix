@@ -134,6 +134,63 @@
         };
       }
 
+      # Jellyfin's setup, declared (modules/roles/jellyfin.nix). The script has
+      # an account of its own, `admin`: hidden from the login screen, with a long
+      # generated password nobody types. The people are the logins of copyparty;
+      # `joni` may use the dashboard. Every other user, also one made in the
+      # dashboard, is deleted when the setup runs (at boot, and on a deploy that
+      # changes it or a password). The libraries assume the folders hold films
+      # and music; a folder of series is a `tvshows` library of its own. The
+      # passwords are generated secrets (`agenix generate`), the gateways are
+      # believed on X-Forwarded-For.
+      (
+        { config, lib, ... }:
+        let
+          people = [
+            "joni"
+            "anni"
+          ];
+          secrets = [ "admin" ] ++ people;
+          secretOf = name: "jellyfin-${config.host-context.hostName}-${name}";
+        in
+        {
+          jellyfin = {
+            admin.passwordFile = config.age.secrets.${secretOf "admin"}.path;
+            users = lib.genAttrs people (name: {
+              admin = name == "joni";
+              passwordFile = config.age.secrets.${secretOf name}.path;
+            });
+            pruneUsers = true;
+            libraries = {
+              Movies = {
+                type = "movies";
+                paths = [ "/data/share/video" ];
+              };
+              Music = {
+                type = "music";
+                paths = [ "/data/share/music" ];
+              };
+            };
+            knownProxies = config.publicProxy.trustedProxies;
+          };
+          # a regenerated secret changes its ciphertext, which reruns the setup
+          systemd.services.jellyfin-setup.restartTriggers = map (
+            name: config.age.secrets.${secretOf name}.rekeyFile
+          ) secrets;
+          age.secrets = lib.listToAttrs (
+            map (
+              name:
+              lib.nameValuePair (secretOf name) {
+                generator = {
+                  script = { pkgs, ... }: "${pkgs.pwgen}/bin/pwgen -s ${if name == "admin" then "64" else "24"} 1";
+                  tags = [ "password" ];
+                };
+              }
+            ) secrets
+          );
+        }
+      )
+
       # Fabric on Minecraft 26.3 at mc.greb.es, port 25565. The game version is
       # pinned; the Fabric loader moves with `nix flake update nix-minecraft`.
       # Mods from Modrinth, the newest build for 26.3 each (C2ME and ScalableLux

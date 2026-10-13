@@ -21,8 +21,8 @@
 #
 # The declarative part is the oneshot `jellyfin-setup` (jellyfin-setup.sh),
 # which talks to the running server's API after every boot and after a deploy
-# that changes the declared setup (not one that only changes a password file:
-# `systemctl restart jellyfin-setup` applies that), and does
+# that changes the declared setup or a password secret (the host adds the
+# secrets' ciphertext to `restartTriggers`), and does
 # nothing when nothing differs:
 #
 #   jellyfin.admin.passwordFile = "/run/agenix/jellyfin-admin";  # turns it on
