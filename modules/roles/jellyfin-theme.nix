@@ -19,8 +19,15 @@
 # there), so the dashboard keeps Jellyfin's own dark theme.
 #
 # The font stays Jellyfin's: the theme's monospace font would have to be
-# embedded in the CSS and is hard to read in lists. Only the browser's web UI
-# is affected; the Android TV and phone apps are not styled by CSS.
+# embedded in the CSS and is hard to read in lists.
+#
+# Only the browser's web UI is styled. The native apps take nothing from CSS: the
+# official Android TV app shows the splashscreen above as its login background
+# and has its own colors, chosen on each TV under Settings > Customization >
+# Theme. "Muted purple" (accent #627EC8) is the closest to base0D. Moonfin with
+# its Moonbase server plugin could follow `theme.colors` exactly (it takes a
+# theme JSON from the server), at the price of a second app and a third party
+# plugin; not done.
 {
   config,
   lib,
