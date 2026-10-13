@@ -139,9 +139,9 @@
       # generated password nobody types. The people are the logins of copyparty;
       # `joni` may use the dashboard. Every other user, also one made in the
       # dashboard, is deleted when the setup runs (at boot, and on a deploy that
-      # changes it or a password). The libraries assume the folders hold films
-      # and music; a folder of series is a `tvshows` library of its own. The
-      # passwords are generated secrets (`agenix generate`), the gateways are
+      # changes it or a password). The libraries are films in video/movies,
+      # series in video/series and music in music, under /data/share. The
+      # passwords are generated secrets (secrets/generated); the gateways are
       # believed on X-Forwarded-For.
       (
         { config, lib, ... }:
@@ -164,7 +164,11 @@
             libraries = {
               Movies = {
                 type = "movies";
-                paths = [ "/data/share/video" ];
+                paths = [ "/data/share/video/movies" ];
+              };
+              Shows = {
+                type = "tvshows";
+                paths = [ "/data/share/video/series" ];
               };
               Music = {
                 type = "music";
