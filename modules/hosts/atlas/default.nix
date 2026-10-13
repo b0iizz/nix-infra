@@ -21,6 +21,7 @@
       "copyparty"
       "minecraft-server"
       "jellyfin"
+      "jellyfin-theme"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -142,7 +143,9 @@
       # changes it or a password). The libraries are films in video/movies,
       # series in video/series and music in music, under /data/share. The
       # passwords are generated secrets (secrets/generated); the gateways are
-      # believed on X-Forwarded-For.
+      # believed on X-Forwarded-For. The server settings below are the answers to
+      # the questions of the settings review: English, trickplay on, remote
+      # streams capped at 15 Mbit/s.
       (
         { config, lib, ... }:
         let
@@ -159,23 +162,92 @@
             users = lib.genAttrs people (name: {
               admin = name == "joni";
               passwordFile = config.age.secrets.${secretOf name}.path;
+              # no Live TV; nothing is converted for download or shared by link
+              policy = {
+                EnableLiveTvAccess = false;
+                EnableMediaConversion = false;
+                EnableSyncTranscoding = false;
+                EnablePublicSharing = false;
+              };
             });
             pruneUsers = true;
-            libraries = {
-              Movies = {
-                type = "movies";
-                paths = [ "/data/share/video/movies" ];
+            libraries =
+              let
+                # posters and descriptions from the internet, files picked up
+                # as copyparty writes them; nothing is written next to the
+                # media (Jellyfin may only read there)
+                common = {
+                  EnableInternetProviders = true;
+                  EnableRealtimeMonitor = true;
+                  SaveLocalMetadata = false;
+                  SaveSubtitlesWithMedia = false;
+                  PreferredMetadataLanguage = "en";
+                  MetadataCountryCode = "US";
+                };
+                # seek-bar previews, made by the nightly task
+                video = common // {
+                  EnableTrickplayImageExtraction = true;
+                };
+              in
+              {
+                Movies = {
+                  type = "movies";
+                  paths = [ "/data/share/video/movies" ];
+                  options = video;
+                };
+                Shows = {
+                  type = "tvshows";
+                  paths = [ "/data/share/video/series" ];
+                  options = video;
+                };
+                Music = {
+                  type = "music";
+                  paths = [ "/data/share/music" ];
+                  options = common;
+                };
               };
-              Shows = {
-                type = "tvshows";
-                paths = [ "/data/share/video/series" ];
+            settings = {
+              system = {
+                ServerName = "atlas";
+                UICulture = "en-US";
+                PreferredMetadataLanguage = "en";
+                MetadataCountryCode = "US";
+                # sign in on the TV with a code
+                QuickConnectAvailable = true;
+                EnableMetrics = false;
+                AllowClientLogUpload = false;
+                LogFileRetentionDays = 7;
+                # 8 GiB are shared with Minecraft
+                LibraryScanFanoutConcurrency = 2;
+                LibraryMetadataRefreshConcurrency = 2;
+                ParallelImageEncodingLimit = 2;
+                EnableGroupingMoviesIntoCollections = true;
+                EnableExternalContentInSuggestions = false;
+                # per remote stream, in bit/s: of the 50 Mbit/s upload two
+                # streams take 30, the rest is for the household and copyparty
+                RemoteClientBitrateLimit = 15000000;
+                TrickplayOptions = {
+                  EnableHwAcceleration = true;
+                  EnableHwEncoding = true;
+                };
               };
-              Music = {
-                type = "music";
-                paths = [ "/data/share/music" ];
+              network = {
+                # phoebe: believed on X-Forwarded-For
+                KnownProxies = config.publicProxy.trustedProxies;
+                # the firewall keeps the discovery port shut; clients take the URL
+                AutoDiscovery = false;
+                # only the LAN is local: the bitrate cap holds for everything else,
+                # also for a laptop that reaches atlas through the WireGuard hub
+                LocalNetworkSubnets = [ "192.168.178.0/24" ];
+              };
+              encoding = {
+                # a transcode of 2 hours would leave 9 GB in the cache otherwise
+                EnableSegmentDeletion = true;
+                # HDR to SDR on the GPU, without OpenCL
+                EnableVppTonemapping = true;
+                EnableDecodingColorDepth10Vp9 = true;
               };
             };
-            knownProxies = config.publicProxy.trustedProxies;
           };
           # a regenerated secret changes its ciphertext, which reruns the setup
           systemd.services.jellyfin-setup.restartTriggers = map (
