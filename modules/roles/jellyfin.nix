@@ -254,8 +254,6 @@ let
             };
             # a transcode that is far ahead of the player waits
             throttleTranscoding = true;
-            # 8 GiB of RAM shared with Minecraft
-            maxConcurrentStreams = 2;
           };
         };
 
