@@ -30,7 +30,12 @@
 }:
 {
   flake.modules.nixos.public-facing =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      publicProxy ? null,
+      ...
+    }:
     {
       services.fail2ban = {
         enable = true;
@@ -53,6 +58,12 @@
           };
         };
       };
+
+      # fail2ban expands the jail's log glob when it starts and never again: a
+      # service added to the proxy later would run unwatched until a restart
+      systemd.services.fail2ban.restartTriggers = lib.optional (publicProxy != null) (
+        builtins.toJSON (map (r: r.id) publicProxy.routes)
+      );
 
       networking.nftables.enable = true;
       networking.firewall.filterForward = true;
