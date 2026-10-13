@@ -198,6 +198,20 @@
               };
             });
             pruneUsers = true;
+            # Jellyfin's own repository, each at the newest version for 12.1;
+            # they load after the restart the script does. Intro Skipper (audio
+            # analysis of episodes, below-normal priority) has a repository of
+            # its own, for the 12.0 line
+            plugins = {
+              "Chapter Segments Provider" = "5.0.0.0";
+              "TMDb Box Sets" = "15.0.0.0";
+              Fanart = "15.0.0.0";
+              "LrcLib Lyrics" = "5.0.0.0";
+              "Cover Art Archive" = "10.0.0.0";
+              "Intro Skipper" = "12.0.5.0";
+            };
+            pluginRepositories."Intro Skipper" =
+              "https://raw.githubusercontent.com/intro-skipper/manifest/main/12.0/manifest.json";
             libraries =
               let
                 # posters and descriptions from the internet, files picked up
