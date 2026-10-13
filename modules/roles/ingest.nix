@@ -8,7 +8,10 @@
 #   roles = [ "ingest" ];   # atlas, with the jellyfin and copyparty roles
 #
 # Files arrive owned by `ingest` with read ACLs for copyparty (it serves
-# them) and Jellyfin (from its own role). ponytail: the web UI cannot rename or
+# them) and Jellyfin (from its own role). rsync chmods what it creates to the
+# mode on thebeast, and chmod resets the ACL mask to the group bits (0700 hides
+# a folder from copyparty), so each sync ends by setting the mask back to rwx.
+# ponytail: the web UI cannot rename or
 # delete them; chown -R copyparty the folder as root if that is ever wanted
 # (chmod from the sender would break on the folders copyparty owns).
 {
@@ -22,6 +25,14 @@
     let
       pub = ./../hosts/atlas/ingest.pub;
       share = "/data/share";
+      # no exec: the exit code must stay rrsync's (it reads SSH_ORIGINAL_COMMAND
+      # itself). Only entries ingest owns; the rest is copyparty's to change.
+      sync = pkgs.writeShellScript "ingest-sync" ''
+        ${lib.getExe pkgs.rrsync} -wo -no-del -no-overwrite ${share}
+        rc=$?
+        ${pkgs.findutils}/bin/find ${share} -user ingest -exec ${pkgs.acl}/bin/setfacl -m m::rwx {} +
+        exit $rc
+      '';
     in
     {
       users.groups.ingest = { };
@@ -31,8 +42,7 @@
         # sshd runs the forced command through the login shell
         shell = pkgs.bashInteractive;
         openssh.authorizedKeys.keys = lib.optional (builtins.pathExists pub) (
-          ''restrict,command="${lib.getExe pkgs.rrsync} -wo -no-del -no-overwrite ${share}" ''
-          + lib.fileContents pub
+          ''restrict,command="${sync}" '' + lib.fileContents pub
         );
       };
 
