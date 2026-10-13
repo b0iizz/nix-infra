@@ -94,6 +94,14 @@ in
         # a VPS has no persistent firmware variables to rely on
         boot.loader.efi.canTouchEfiVariables = false;
 
+        # the hop to atlas loses 1-5% of its packets (2026-10-13): Cubic
+        # stays under 1 MB/s there, BBR does not back off for random loss
+        boot.kernelModules = [ "tcp_bbr" ];
+        boot.kernel.sysctl = {
+          "net.core.default_qdisc" = "fq";
+          "net.ipv4.tcp_congestion_control" = "bbr";
+        };
+
         # thebeast reaches atlas through here (role `ingest`): a login that
         # can forward to atlas's hub address, port 22, and do nothing else
         users.groups.ingest-jump = { };
