@@ -60,6 +60,7 @@
           [
             "video"
             "music"
+            "audiobooks"
           ];
     };
 }

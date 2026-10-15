@@ -40,7 +40,8 @@
         # /data/share at https://nas.grebes.net, login with name and
         # password: admin may do anything everywhere, the top is admin's
         # only, `public` is read by everyone and edited by the family,
-        # `video`, `music` and `images` are the family's (guests see nothing)
+        # `video`, `music`, `audiobooks` and `images` are the family's (guests
+        # see nothing)
         copyparty.accounts = [
           "admin"
           "joni"
@@ -81,7 +82,7 @@
             };
           };
         }
-        // lib.genAttrs [ "/video" "/music" "/images" ] (url: {
+        // lib.genAttrs [ "/video" "/music" "/audiobooks" "/images" ] (url: {
           path = "/data/share${url}";
           access.rwmd = [
             "admin"
@@ -129,13 +130,14 @@
           doctitle = "nas.grebes.net";
         };
 
-        # Jellyfin reads the family's video and music read-only (ACLs, see
+        # Jellyfin reads the family's video, music and audiobooks read-only (ACLs, see
         # modules/roles/jellyfin.nix); port 8096 is open on every interface:
         # the LAN, for the setup wizard and for playing at home without the
         # detour over phoebe, and the WireGuard tunnels (hub, edge)
         jellyfin.mediaPaths = [
           "/data/share/video"
           "/data/share/music"
+          "/data/share/audiobooks"
         ];
         networking.firewall.allowedTCPPorts = [ 8096 ];
         # ffmpeg runs in the service's cgroup: a transcode may not starve
@@ -169,7 +171,7 @@
       # `joni` may use the dashboard. Every other user, also one made in the
       # dashboard, is deleted when the setup runs (at boot, and on a deploy that
       # changes it or a password). The libraries are films in video/movies,
-      # series in video/series and music in music, under /data/share. The
+      # series in video/series, music in music and audiobooks in audiobooks, under /data/share. The
       # passwords are generated secrets (secrets/generated); the gateways are
       # believed on X-Forwarded-For. The server settings below are the answers to
       # the questions of the settings review: English, trickplay on, remote
@@ -255,6 +257,13 @@
                 Music = {
                   type = "music";
                   paths = [ "/data/share/music" ];
+                  options = common;
+                };
+                # the music type, so that every music app plays them: a book
+                # is an album (folder = title)
+                Audiobooks = {
+                  type = "music";
+                  paths = [ "/data/share/audiobooks" ];
                   options = common;
                 };
               };
