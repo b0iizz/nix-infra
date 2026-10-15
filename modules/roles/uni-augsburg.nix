@@ -332,7 +332,10 @@ in
             config.age.secrets.${credName}.path
           },uid=${cfg.share.user},_netdev";
           # wants, not requires: on campus the mount works without the tunnel
-          wants = [ "${tunnel}.service" ];
+          wants = [
+            "${tunnel}.service"
+            "network-online.target"
+          ];
           after = [
             "${tunnel}.service"
             "network-online.target"
