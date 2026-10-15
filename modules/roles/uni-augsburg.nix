@@ -115,8 +115,8 @@ let
           type = lib.types.listOf lib.types.str;
           # RIPE: 137.250.0.0/16 is the university's (net name AUX). This also
           # covers cfs-smb.rz.uni-augsburg.de (137.250.1.80 to .94) and the
-          # eduVPN server itself (137.250.3.219/220), which a full tunnel
-          # would route into the tunnel.
+          # VPN server (137.250.27.122), which is why the OpenVPN config
+          # exempts it.
           default = [ "137.250.0.0/16" ];
           description = ''
             What goes through the tunnel. It is written into the VPN secret by
@@ -184,6 +184,12 @@ in
             wg = "[Interface]\nAddress = 10.0.0.2/24\nDNS = 9.9.9.9\n\n[Peer]\nPublicKey = k\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = e:51820\n"
             assert u.wg_config(wg, "PRIV", ["1.2.3.0/28"]) == "[Interface]\nPrivateKey = PRIV\nAddress = 10.0.0.2/24\n\n[Peer]\nPublicKey = k\nAllowedIPs = 1.2.3.0/28\nEndpoint = e:51820\n"
             assert u.ovpn_config("client\nredirect-gateway def1\nremote x\n", ["1.2.3.0/28", "5.6.7.8/32"]) == "client\nremote x\nroute-nopull\npull-filter ignore redirect-gateway\nroute 1.2.3.0 255.255.255.240\nroute 5.6.7.8 255.255.255.255\n"
+            try:
+                u.wg_config(wg.replace("e:51820", "9.9.1.1:51820"), "PRIV", ["9.9.0.0/16"])
+            except SystemExit:
+                pass
+            else:
+                raise AssertionError("an endpoint inside the routes was accepted")
             xml = open("eap.xml").read()
             assert u.eap("ca", xml, "${radiusName}").startswith(b"-----BEGIN")
             try:
@@ -305,7 +311,12 @@ in
         autostart = false;
       };
       services.openvpn.servers.eduvpn = lib.mkIf (cfg.vpn.protocol == "openvpn") {
-        config = "config ${secrets.${secret "vpn"}.path}";
+        # the VPN server itself (137.250.27.122) is inside the university's block:
+        # without this its packets would go into the tunnel
+        config = ''
+          config ${secrets.${secret "vpn"}.path}
+          route remote_host 255.255.255.255 net_gateway
+        '';
         autoStart = false;
       };
     };
