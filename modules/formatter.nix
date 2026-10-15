@@ -46,11 +46,6 @@ withInputs
                 "*.age"
                 "**/.gitkeep"
                 "*.hmac"
-                # data and tools for thebeast, installed by tools/thebeast-sync/install.sh
-                "tools/thebeast-sync/*.txt"
-                "tools/thebeast-sync/*.tsv"
-                "tools/thebeast-sync/*.py"
-                "tools/thebeast-sync/atlas-sync"
               ];
             };
           };
