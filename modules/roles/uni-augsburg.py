@@ -157,6 +157,16 @@ def wg_config(text, private_key, routes):
             key == "DNS"
         ):  # the share resolves publicly; wg-quick needs resolvconf for it
             continue
+        if key == "Endpoint":  # wg-quick exempts it from the tunnel only for 0.0.0.0/0
+            host = line.split("=", 1)[1].rsplit(":", 1)[0].strip().strip("[]")
+            try:
+                addr = ipaddress.ip_address(host)
+            except ValueError:
+                addr = None
+            if addr and any(addr in ipaddress.ip_network(r) for r in routes):
+                sys.exit(
+                    f"the WireGuard endpoint {host} is inside the routes; use openvpn"
+                )
         out.append("AllowedIPs = " + ", ".join(routes) if key == "AllowedIPs" else line)
         if line.strip() == "[Interface]":
             out.append("PrivateKey = " + private_key)
