@@ -37,6 +37,7 @@ withInputs
           "office"
           "gaming"
           "bitwarden"
+          "uni-augsburg-share"
         ];
 
         modules = [
@@ -54,6 +55,8 @@ withInputs
               # opened with the FIDO2 token (enrolled by `provision commit
               # --local`); the recovery keys it prints are the way in without it
               disko-layouts.luks.fido2 = true;
+
+              uni-augsburg.share.user = "joni";
 
               hardware.fw-fanctrl.enable = true;
               services.hardware.bolt.enable = true;

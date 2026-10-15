@@ -23,6 +23,7 @@ withInputs
             projectRootFile = "flake.nix";
             programs = {
               prettier.enable = true;
+              ruff-format.enable = true;
               shfmt.enable = true;
               taplo.enable = true;
               nixfmt = {
