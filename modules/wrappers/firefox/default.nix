@@ -261,8 +261,8 @@ let
   #   passthru.settings.extensions = old: old ++ [ (pkgs.fetchFirefoxAddon { ... }) ];
   # uBlock Origin needs no entry: LibreWolf's policies.json installs it.
   librewolf = {
-    passthru.settings.extensions = _: [ ];
-    passthru.persist.directories = old: old ++ [ ".librewolf" ];
+    passthru.settings.extensions.__assign = [ ];
+    passthru.persist.directories.__append = [ ".librewolf" ];
   };
 in
 {
