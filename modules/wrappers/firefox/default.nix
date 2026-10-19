@@ -262,7 +262,8 @@ let
   # uBlock Origin needs no entry: LibreWolf's policies.json installs it.
   librewolf = {
     passthru.settings.extensions.__assign = [ ];
-    passthru.persist.directories.__append = [ ".librewolf" ];
+    # the profile is in ~/.config/librewolf (XDG), ~/.librewolf stays empty
+    passthru.persist.directories.__append = [ ".config/librewolf" ];
   };
 in
 {
