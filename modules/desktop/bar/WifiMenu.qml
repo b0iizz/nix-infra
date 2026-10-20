@@ -4,8 +4,8 @@
 // network), the progress and, if it fails, why. Back returns to the list. The
 // top line of the list switches wifi off and on.
 //
-// Only passwords: a new network that wants a login (WPA-Enterprise) has to be
-// set up with nmcli once.
+// Only passwords (WPA-PSK, WPA3): a new network that wants a login
+// (WPA-Enterprise) has to be set up with nmcli once.
 import QtQuick
 import Quickshell.Networking
 
@@ -28,9 +28,10 @@ Menu {
             return n.security === WifiSecurityType.Open || n.security === WifiSecurityType.Owe;
         }
 
-        // logs in with an account (set up with nmcli), not with a password asked here
-        function enterprise(n) {
-            return [WifiSecurityType.Wpa2Eap, WifiSecurityType.WpaEap, WifiSecurityType.Wpa3SuiteB192, WifiSecurityType.DynamicWep, WifiSecurityType.Leap].includes(n.security);
+        // the only types connectWithPsk accepts; anything else (enterprise,
+        // WEP, unknown) is refused by Quickshell and would hang on "Connecting"
+        function psk(n) {
+            return [WifiSecurityType.WpaPsk, WifiSecurityType.Wpa2Psk, WifiSecurityType.Sae].includes(n.security);
         }
 
         function label(n) {
@@ -59,18 +60,27 @@ Menu {
             }
             attempt = n;
             failure = "";
-            needsPassword = !(n.known || open(n));
-            if (!needsPassword)
+            needsPassword = psk(n) && !n.known;
+            if (!needsPassword && (n.known || open(n)))
                 n.connect();
+            else if (!needsPassword)
+                failure = "Needs an account: set it up with nmcli";
         }
 
         // A failed new network is saved anyway, with the wrong password, so a
         // retry asks again (connectWithPsk replaces the saved one).
         function retry() {
             failure = "";
-            needsPassword = !(open(attempt) || enterprise(attempt));
+            needsPassword = psk(attempt);
             if (!needsPassword)
                 attempt.connect();
+        }
+
+        function submit(password) {
+            if (password === "")
+                return;
+            needsPassword = false;
+            attempt.connectWithPsk(password);
         }
 
         function back() {
@@ -129,28 +139,38 @@ Menu {
             color: column.failure !== "" ? Theme.base08 : Theme.base0D
         }
 
-        TextInput {
+        // a box, so that it looks like something to type into
+        Rectangle {
             width: parent.width
+            height: field.implicitHeight + 12
             visible: column.needsPassword
-            echoMode: TextInput.Password
-            color: Theme.base05
-            font.family: Theme.fontMonospace
-            font.pointSize: Theme.sizePopups
-            onVisibleChanged: {
-                text = "";
-                if (visible)
-                    forceActiveFocus();
-            }
-            Keys.onReturnPressed: {
-                column.needsPassword = false;
-                column.attempt.connectWithPsk(text);
-            }
-            // Escape goes back to the list first and closes the menu the second time
-            Keys.onEscapePressed: event => {
-                if (column.attempt)
-                    column.back();
-                else
-                    event.accepted = false;
+            color: Theme.base01
+
+            TextInput {
+                id: field
+
+                anchors.fill: parent
+                anchors.margins: 6
+                echoMode: TextInput.Password
+                color: Theme.base05
+                font.family: Theme.fontMonospace
+                font.pointSize: Theme.sizePopups
+                // the field is hidden by submitting: clear it only when it opens
+                onVisibleChanged: {
+                    if (visible) {
+                        text = "";
+                        forceActiveFocus();
+                    }
+                }
+                Keys.onReturnPressed: column.submit(text)
+                Keys.onEnterPressed: column.submit(text)
+                // Escape goes back to the list first and closes the menu the second time
+                Keys.onEscapePressed: event => {
+                    if (column.attempt)
+                        column.back();
+                    else
+                        event.accepted = false;
+                }
             }
         }
 

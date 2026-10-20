@@ -119,6 +119,14 @@ in
             );
         };
 
+        # The captive portal check of the laptop's browser (firefox wrapper,
+        # `captivedetect.canonicalURL`): plain HTTP to an unknown host name,
+        # here wg.greb.es, which only the catch-all vhost answers.
+        services.nginx.virtualHosts."_".locations."= /success.txt".extraConfig = ''
+          default_type text/plain;
+          return 200 "success\n";
+        '';
+
         # 1.8 GiB of RAM and nginx: some swap on disk, zram in front of it
         disko-layouts.swap.size = "2GiB";
         zramSwap.enable = true;
