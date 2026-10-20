@@ -253,6 +253,14 @@ let
         extraPrefs = _: ''
           // Show more ssl cert infos
           lockPref("security.identityblock.show_extended_validation", true);
+
+          // LibreWolf's mozilla.cfg turns captive portal detection off, so a
+          // network with a web login never gets its login bar. Back on, with
+          // Firefox's own check (one plain HTTP request to Mozilla when the
+          // network changes). This file is read after mozilla.cfg.
+          pref("network.captive-portal-service.enabled", true);
+          pref("captivedetect.canonicalURL", "http://detectportal.firefox.com/success.txt");
+          pref("captivedetect.canonicalContent", "success\n");
         '';
       };
     };
