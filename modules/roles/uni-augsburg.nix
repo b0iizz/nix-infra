@@ -6,7 +6,8 @@
 #
 # - eduroam: a NetworkManager profile with EAP-TLS. The certificate comes from
 #   geteduroam and is valid for one semester. The server is checked against the
-#   RZ's CA and `radius.rz.uni-augsburg.de`.
+#   RZ's CA and `radius.rz.uni-augsburg.de`. The certificate and the CA sit in
+#   /etc/wpa_supplicant, the one place of ours the sandboxed wpa_supplicant sees.
 # - eduVPN: a tunnel that is never started by itself and routes only
 #   `uni-augsburg.vpn.routes`, the university's address block; everything else
 #   keeps its way (`openvpn-eduvpn` or `wg-quick-eduvpn`, see
@@ -216,6 +217,18 @@ in
       secret = part: "uni-augsburg-${host}-${part}";
       secrets = config.age.secrets;
 
+      # wpa_supplicant runs as its own user in a root of /run/wpa_supplicant
+      # with only /etc/wpa_supplicant of ours bound in: /run/agenix is not
+      # there. NetworkManager hands it these two files by path, so agenix
+      # writes them in place (a symlink into /run/agenix.d would dangle in the
+      # sandbox). ponytail: they live on the root fs, which impermanence wipes
+      # at boot; agenix writes them again on activation.
+      forSupplicant = name: {
+        path = "/etc/wpa_supplicant/${name}";
+        symlink = false;
+        owner = "wpa_supplicant";
+      };
+
       # what comes out of the eap-config, which itself is only an input
       derived = mode: {
         mode = "0400";
@@ -253,8 +266,8 @@ in
             script = { pkgs, ... }: "${python pkgs} eduroam";
           };
         };
-        ${secret "eduroam-p12"} = derived "p12";
-        ${secret "eduroam-ca"} = derived "ca";
+        ${secret "eduroam-p12"} = derived "p12" // forSupplicant (secret "eduroam-p12");
+        ${secret "eduroam-ca"} = derived "ca" // forSupplicant (secret "eduroam-ca");
         ${secret "eduroam-env"} = derived "env";
 
         ${secret "vpn"} = {
