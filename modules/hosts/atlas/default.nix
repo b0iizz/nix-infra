@@ -66,8 +66,6 @@
           lib.optional (builtins.pathExists pub) (lib.fileContents pub);
         networking.firewall.interfaces.${config.wireguard.resolved.hub.interface}.allowedTCPPorts = [
           3922
-          # the Data Importer, below
-          8081
         ];
         copyparty.volumes = {
           "/" = {
@@ -126,6 +124,32 @@
             # gateway's burst of 100, at the same rate of 30 per second
             limit_req zone=public_facing burst=400 nodelay;
           '';
+        };
+
+        # The Data Importer through the gateway phoebe. The redirect URL it
+        # gives the bank is built from the name the browser used, so the whole
+        # flow has to run on this name (https://flyiii-import.greb.es/eb-callback
+        # in the Enable Banking application). Phoebe answers 404 for all but
+        # that path unless the client comes through the hub tunnel:
+        # prometheus resolves the name to phoebe's hub address
+        # (modules/hosts/prometheus), so its browser gets the whole app, the
+        # bank's redirect lands on the same page, and the internet sees nothing
+        # else. ponytail: the /24 of the hub is assumed.
+        publicProxy.expose.firefly-importer = {
+          subdomain = "flyiii-import";
+          port = 8081;
+          nginx.locationConfig =
+            let
+              hub = lib.concatStringsSep "\\." (
+                lib.take 3 (lib.splitString "." (lib.head (lib.splitString "/" config.wireguard.networks.hub.ipv4)))
+              );
+            in
+            ''
+              set $importer_ok 0;
+              if ($uri = /eb-callback) { set $importer_ok 1; }
+              if ($remote_addr ~ "^${hub}\.") { set $importer_ok 1; }
+              if ($importer_ok = 0) { return 404; }
+            '';
         };
         # in the page titles instead of the host name
         services.copyparty.settings = {
@@ -381,11 +405,11 @@
             port = 80;
           };
 
-          # The Data Importer (CSV of the banks) is not published: port 8081,
-          # open on the hub tunnel only, e.g. http://10.10.0.55:8081 from a
-          # spoke. It reaches Firefly on localhost and asks for the access
-          # token (Profile > OAuth in Firefly) at the start of an import, so
-          # no token is stored.
+          # The Data Importer (CSV and bank feed) at flyiii-import.greb.es, see
+          # `publicProxy.expose.firefly-importer` above: the hub reaches all of it,
+          # everyone else only the bank's return path. It reaches Firefly on
+          # localhost and asks for the access token (Profile > OAuth in Firefly)
+          # at the start of an import, so no token is stored.
           services.firefly-iii-data-importer = {
             enable = true;
             enableNginx = true;
@@ -393,6 +417,9 @@
             settings = {
               FIREFLY_III_URL = "http://localhost";
               VANITY_URL = "https://flyiii.greb.es";
+              # phoebe: believed on X-Forwarded-Proto, so that the redirect URL it
+              # sends to the bank is https
+              TRUSTED_PROXIES = lib.concatStringsSep "," config.publicProxy.trustedProxies;
             };
           };
           services.nginx.virtualHosts.importer.listen = [
