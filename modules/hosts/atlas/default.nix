@@ -2,7 +2,7 @@
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
 # and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
-# Firefly III at flyiii.greb.es.
+# Firefly III at flyiii.greb.es with its Data Importer (hub tunnel only).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -66,6 +66,8 @@
           lib.optional (builtins.pathExists pub) (lib.fileContents pub);
         networking.firewall.interfaces.${config.wireguard.resolved.hub.interface}.allowedTCPPorts = [
           3922
+          # the Data Importer, below
+          8081
         ];
         copyparty.volumes = {
           "/" = {
@@ -379,6 +381,27 @@
             port = 80;
           };
 
+          # The Data Importer (CSV of the banks) is not published: port 8081,
+          # open on the hub tunnel only, e.g. http://10.10.0.55:8081 from a
+          # spoke. It reaches Firefly on localhost and asks for the access
+          # token (Profile > OAuth in Firefly) at the start of an import, so
+          # no token is stored.
+          services.firefly-iii-data-importer = {
+            enable = true;
+            enableNginx = true;
+            virtualHost = "importer";
+            settings = {
+              FIREFLY_III_URL = "http://localhost";
+              VANITY_URL = "https://flyiii.greb.es";
+            };
+          };
+          services.nginx.virtualHosts.importer.listen = [
+            {
+              addr = "0.0.0.0";
+              port = 8081;
+            }
+          ];
+
           systemd.services.firefly-iii-user = {
             after = [ "firefly-iii-setup.service" ];
             requires = [ "firefly-iii-setup.service" ];
@@ -401,6 +424,11 @@
             {
               directory = cfg.dataDir;
               inherit (cfg) user group;
+              mode = "0710";
+            }
+            {
+              directory = config.services.firefly-iii-data-importer.dataDir;
+              inherit (config.services.firefly-iii-data-importer) user group;
               mode = "0710";
             }
           ];
