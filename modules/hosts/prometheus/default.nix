@@ -42,9 +42,29 @@ withInputs
 
         modules = [
           (
-            { pkgs, ... }:
+            { config, pkgs, ... }:
             {
               imports = [ inputs.nixos-hardware.nixosModules.framework-13th-gen-intel ];
+
+              # nixpkgs signs modules with kmodigest now and the module
+              # aggregator needs each module's .ko.cer, but the kmod package
+              # installs only the .ko. Same as nixos-hardware's kmod.nix, plus the .cer.
+              # ponytail: drop this once nixpkgs' framework-laptop-kmod installs the .cer.
+              hardware.framework.enableKmod = false;
+              boot.extraModulePackages = [
+                (config.boot.kernelPackages.framework-laptop-kmod.overrideAttrs {
+                  installPhase = null;
+                  installTargets = [ "modules_install" ];
+                  installFlags = [
+                    "INSTALL_MOD_PATH=${placeholder "out"}"
+                    "DEPMOD=true"
+                  ];
+                })
+              ];
+              boot.kernelModules = [
+                "cros_ec"
+                "cros_ec_lpcs"
+              ];
 
               # hibernation image as big as the RAM, plus 32 GiB of ordinary swap
               disko-layouts.swap.hibernation = true;
