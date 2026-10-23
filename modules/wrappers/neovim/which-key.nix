@@ -3,7 +3,8 @@
 #
 #   <Leader>?   the mappings of the current buffer
 #
-# No icons: they need a Nerd Font and mini.icons.
+# Icons come from mini.icons (the theme font is a Nerd Font), set up at startup
+# because which-key looks for it only once it is loaded.
 # Extends `wrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 {
@@ -12,6 +13,10 @@
     {
       wrappers.neovim = lib.mkAfter [
         {
+          passthru.settings.plugins.mini-icons = _: {
+            package = pkgs.vimPlugins.mini-icons;
+            config = ''require("mini.icons").setup()'';
+          };
           passthru.settings.plugins.which-key = _: {
             package = pkgs.vimPlugins.which-key-nvim;
             event = "DeferredUIEnter";
@@ -22,7 +27,7 @@
                 desc = "Buffer mappings";
               }
             ];
-            config = ''require("which-key").setup({ icons = { mappings = false } })'';
+            config = ''require("which-key").setup({})'';
           };
         }
       ];
@@ -32,6 +37,7 @@
         export HOME=$TMPDIR
         ${lib.getExe config.packages.neovim} --headless \
           -c 'lua assert(not package.loaded["which-key"], "loaded at startup")' \
+          -c 'lua assert(_G.MiniIcons, "mini.icons not set up")' \
           -c 'doautocmd User DeferredUIEnter' \
           -c 'lua assert(package.loaded["which-key"] and require("which-key.config").options, "not set up")' \
           -c 'qall!' 2> err || touch failed
