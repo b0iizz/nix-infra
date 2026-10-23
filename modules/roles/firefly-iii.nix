@@ -162,6 +162,8 @@ in
             if ($uri = /eb-callback) { set $importer_ok 1; }
             if ($remote_addr ~ "^${hub}\.") { set $importer_ok 1; }
             if ($importer_ok = 0) { return 404; }
+            # converting a CSV is one request that runs for minutes
+            proxy_read_timeout 900s;
           '';
         };
 
