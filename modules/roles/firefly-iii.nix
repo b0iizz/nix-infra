@@ -17,6 +17,14 @@
 # (`agenix generate`): `firefly-iii-<host>-owner` is the password,
 # `firefly-iii-<host>-key` the app key.
 #
+# The bank feed is Enable Banking. Its application ID and private key (from
+# the Enable Banking control panel) are made by hand, one command each, and
+# the importer reads them as files:
+#
+#   agenix edit secrets/manual/firefly-iii-<host>-eb-id.age    # the ID only
+#   agenix edit secrets/manual/firefly-iii-<host>-eb-key.age   # the whole PEM
+#   agenix rekey -a
+#
 # The Data Importer (CSV and bank feed) listens on port 8081 on the origin.
 # It reaches Firefly on localhost and asks for the access token (Profile >
 # OAuth in Firefly) at the start of an import, so no token is stored. The
@@ -35,7 +43,10 @@
 # consistent while Firefly writes. Only the database: uploaded attachments
 # (storage/upload) are not in it. The RAID covers a dead disk, not a deleted
 # file or a dead machine: copy /data/backup off the box now and then.
-{ self, ... }:
+{ self, config, ... }:
+let
+  secretsDir = config.registry.secretsDir;
+in
 {
   flake.modules.nixos.firefly-iii =
     {
@@ -119,6 +130,11 @@
           settings = {
             FIREFLY_III_URL = "http://localhost";
             VANITY_URL = "https://${jc.domain}";
+            ENABLE_BANKING_APP_ID_FILE = config.age.secrets.${secretOf "eb-id"}.path;
+            ENABLE_BANKING_PRIVATE_KEY_FILE = config.age.secrets.${secretOf "eb-key"}.path;
+            # ponytail: asks icanhazip.com on each import; hardcode the home
+            # address if you would rather not
+            ENABLE_BANKING_IMPORT_IP = "autodetect";
             # the gateways: believed on X-Forwarded-Proto, so that the redirect
             # URL it sends to the bank is https
             TRUSTED_PROXIES = proxies;
@@ -194,14 +210,20 @@
           };
         };
 
-        age.secrets = lib.genAttrs [ (secretOf "owner") (secretOf "key") ] (name: {
-          owner = cfg.user;
-          generator = {
-            script =
-              { pkgs, ... }: "${pkgs.pwgen}/bin/pwgen -s ${if name == secretOf "key" then "32" else "24"} 1";
-            tags = [ "password" ];
-          };
-        });
+        age.secrets =
+          lib.genAttrs [ (secretOf "owner") (secretOf "key") ] (name: {
+            owner = cfg.user;
+            generator = {
+              script =
+                { pkgs, ... }: "${pkgs.pwgen}/bin/pwgen -s ${if name == secretOf "key" then "32" else "24"} 1";
+              tags = [ "password" ];
+            };
+          })
+          # the bank feed's credentials are made by hand, see the header
+          // lib.genAttrs [ (secretOf "eb-id") (secretOf "eb-key") ] (name: {
+            owner = importer.user;
+            rekeyFile = secretsDir + "/manual/${name}.age";
+          });
       };
     };
 }
