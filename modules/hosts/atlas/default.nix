@@ -432,6 +432,33 @@
               mode = "0710";
             }
           ];
+          # Daily copy of the database to the RAID, 30 days kept. `.backup`
+          # is consistent while Firefly writes. Only the database: uploaded
+          # attachments (storage/upload) are not in it. The RAID covers a dead
+          # disk, not a deleted file or a dead machine: copy /data/backup off
+          # the box now and then.
+          systemd.tmpfiles.rules = [ "d /data/backup/firefly-iii 0700 ${cfg.user} ${cfg.group} -" ];
+          systemd.services.firefly-iii-backup = {
+            unitConfig.RequiresMountsFor = "/data";
+            path = [ pkgs.sqlite ];
+            script = ''
+              dir=/data/backup/firefly-iii
+              sqlite3 ${cfg.dataDir}/storage/database/database.sqlite ".backup $dir/database-$(date +%F).sqlite"
+              find $dir -name 'database-*.sqlite' -mtime +30 -delete
+            '';
+            serviceConfig = {
+              Type = "oneshot";
+              User = cfg.user;
+              Group = cfg.group;
+            };
+          };
+          systemd.timers.firefly-iii-backup = {
+            wantedBy = [ "timers.target" ];
+            timerConfig = {
+              OnCalendar = "daily";
+              Persistent = true;
+            };
+          };
           age.secrets = lib.genAttrs [ "firefly-iii-atlas-joni" "firefly-iii-atlas-key" ] (name: {
             owner = cfg.user;
             generator = {
