@@ -72,6 +72,7 @@ in
       password = config.age.secrets.${secretOf "owner"}.path;
       appKey = config.age.secrets.${secretOf "key"}.path;
       proxies = lib.concatStringsSep "," config.publicProxy.trustedProxies;
+      importSeconds = "14400";
       # "10.10.0\." from this host's hub address
       hub = lib.concatStringsSep "\\." (
         lib.take 3 (
@@ -177,6 +178,12 @@ in
             port = 8081;
           }
         ];
+        # An import is one request that runs for hours (about a row a second):
+        # PHP's 30 s of CPU time killed it at row ~1100, and nginx's 60 s gave
+        # the browser a 504. The gateway's proxy_read_timeout below matches.
+        services.nginx.virtualHosts.importer.extraConfig = "fastcgi_read_timeout ${importSeconds}s;";
+        services.phpfpm.pools.firefly-iii-data-importer.phpOptions =
+          "max_execution_time = ${importSeconds}";
         publicProxy.expose.firefly-importer = {
           domains = [ jc.importerDomain ];
           port = 8081;
@@ -185,8 +192,8 @@ in
             if ($uri = /eb-callback) { set $importer_ok 1; }
             if ($remote_addr ~ "^${hub}\.") { set $importer_ok 1; }
             if ($importer_ok = 0) { return 404; }
-            # converting a CSV is one request that runs for minutes
-            proxy_read_timeout 900s;
+            # see the importer's own limits above
+            proxy_read_timeout ${importSeconds}s;
           '';
         };
 
