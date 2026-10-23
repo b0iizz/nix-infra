@@ -1,7 +1,8 @@
 # Home server (ASUS PRIME N100I-D D4, Intel N100): NAS, web pages, Minecraft
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
-# and Jellyfin with Quick Sync (role `jellyfin`, not published yet).
+# and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
+# Firefly III at flyiii.greb.es.
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -325,6 +326,93 @@
               }
             ) secrets
           );
+        }
+      )
+
+      # Firefly III at flyiii.greb.es through the gateway phoebe, on nixpkgs'
+      # module with SQLite and its own nginx (port 80, reached over the
+      # tunnel only). Firefly has no declarative users and nixpkgs' module
+      # does not make one, so `firefly-iii-user` creates the owner `joni`
+      # (Firefly logs in by e-mail) before the web app starts and sets the
+      # generated password again whenever the secret changes. With a user in
+      # the database Firefly closes registration. The app key is a generated
+      # secret too (secrets/generated).
+      (
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
+        let
+          cfg = config.services.firefly-iii;
+          email = "joni@greb.es";
+          password = config.age.secrets.firefly-iii-atlas-joni.path;
+          createUser = pkgs.writeText "firefly-iii-user.php" ''
+            <?php
+            require '${cfg.package}/vendor/autoload.php';
+            $app = require '${cfg.package}/bootstrap/app.php';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $users = app(FireflyIII\Repositories\User\UserRepositoryInterface::class);
+            $pw = trim(file_get_contents('${password}'));
+            $user = $users->findByEmail('${email}')
+              ?? $users->store(['email' => '${email}', 'role' => 'owner']);
+            if (!Illuminate\Support\Facades\Hash::check($pw, $user->password)) {
+              $users->changePassword($user, $pw);
+            }
+          '';
+        in
+        {
+          services.firefly-iii = {
+            enable = true;
+            enableNginx = true;
+            virtualHost = "flyiii.greb.es";
+            settings = {
+              APP_KEY_FILE = config.age.secrets.firefly-iii-atlas-key.path;
+              SITE_OWNER = email;
+              # phoebe: believed on X-Forwarded-For and -Proto
+              TRUSTED_PROXIES = lib.concatStringsSep "," config.publicProxy.trustedProxies;
+            };
+          };
+          publicProxy.expose.firefly-iii = {
+            subdomain = "flyiii";
+            port = 80;
+          };
+
+          systemd.services.firefly-iii-user = {
+            after = [ "firefly-iii-setup.service" ];
+            requires = [ "firefly-iii-setup.service" ];
+            requiredBy = [ "phpfpm-firefly-iii.service" ];
+            before = [ "phpfpm-firefly-iii.service" ];
+            restartTriggers = [ config.age.secrets.firefly-iii-atlas-joni.rekeyFile ];
+            script = ''
+              APP_KEY="$(< ${config.age.secrets.firefly-iii-atlas-key.path})" ${cfg.package.phpPackage}/bin/php ${createUser}
+            '';
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              User = cfg.user;
+              Group = cfg.group;
+              WorkingDirectory = cfg.package;
+            };
+          };
+
+          persist.directories = [
+            {
+              directory = cfg.dataDir;
+              inherit (cfg) user group;
+              mode = "0710";
+            }
+          ];
+          age.secrets = lib.genAttrs [ "firefly-iii-atlas-joni" "firefly-iii-atlas-key" ] (name: {
+            owner = cfg.user;
+            generator = {
+              script =
+                { pkgs, ... }:
+                "${pkgs.pwgen}/bin/pwgen -s ${if name == "firefly-iii-atlas-key" then "32" else "24"} 1";
+              tags = [ "password" ];
+            };
+          });
         }
       )
 
