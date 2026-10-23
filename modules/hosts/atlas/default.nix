@@ -1,7 +1,8 @@
 # Home server (ASUS PRIME N100I-D D4, Intel N100): NAS, web pages, Minecraft
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
-# and Jellyfin with Quick Sync (role `jellyfin`, not published yet).
+# and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
+# Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -23,6 +24,7 @@
       "jellyfin"
       "jellyfin-theme"
       "ingest"
+      "firefly-iii"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -124,6 +126,16 @@
             limit_req zone=public_facing burst=400 nodelay;
           '';
         };
+
+        # Firefly III at flyiii.greb.es and its Data Importer through the
+        # gateway phoebe (modules/roles/firefly-iii.nix); prometheus resolves
+        # the importer's name to phoebe's hub address
+        firefly-iii = {
+          domain = "flyiii.greb.es";
+          importerDomain = "flyiii-import.greb.es";
+          owner = "joni@greb.es";
+        };
+
         # in the page titles instead of the host name
         services.copyparty.settings = {
           bname = "nas.grebes.net";
