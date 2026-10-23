@@ -2,7 +2,7 @@
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
 # and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
-# Firefly III at flyiii.greb.es with its Data Importer (hub tunnel only).
+# Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -24,6 +24,7 @@
       "jellyfin"
       "jellyfin-theme"
       "ingest"
+      "firefly-iii"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -126,31 +127,15 @@
           '';
         };
 
-        # The Data Importer through the gateway phoebe. The redirect URL it
-        # gives the bank is built from the name the browser used, so the whole
-        # flow has to run on this name (https://flyiii-import.greb.es/eb-callback
-        # in the Enable Banking application). Phoebe answers 404 for all but
-        # that path unless the client comes through the hub tunnel:
-        # prometheus resolves the name to phoebe's hub address
-        # (modules/hosts/prometheus), so its browser gets the whole app, the
-        # bank's redirect lands on the same page, and the internet sees nothing
-        # else. ponytail: the /24 of the hub is assumed.
-        publicProxy.expose.firefly-importer = {
-          subdomain = "flyiii-import";
-          port = 8081;
-          nginx.locationConfig =
-            let
-              hub = lib.concatStringsSep "\\." (
-                lib.take 3 (lib.splitString "." (lib.head (lib.splitString "/" config.wireguard.networks.hub.ipv4)))
-              );
-            in
-            ''
-              set $importer_ok 0;
-              if ($uri = /eb-callback) { set $importer_ok 1; }
-              if ($remote_addr ~ "^${hub}\.") { set $importer_ok 1; }
-              if ($importer_ok = 0) { return 404; }
-            '';
+        # Firefly III at flyiii.greb.es and its Data Importer through the
+        # gateway phoebe (modules/roles/firefly-iii.nix); prometheus resolves
+        # the importer's name to phoebe's hub address
+        firefly-iii = {
+          domain = "flyiii.greb.es";
+          importerDomain = "flyiii-import.greb.es";
+          owner = "joni@greb.es";
         };
+
         # in the page titles instead of the host name
         services.copyparty.settings = {
           bname = "nas.grebes.net";
@@ -352,149 +337,6 @@
               }
             ) secrets
           );
-        }
-      )
-
-      # Firefly III at flyiii.greb.es through the gateway phoebe, on nixpkgs'
-      # module with SQLite and its own nginx (port 80, reached over the
-      # tunnel only). Firefly has no declarative users and nixpkgs' module
-      # does not make one, so `firefly-iii-user` creates the owner `joni`
-      # (Firefly logs in by e-mail) before the web app starts and sets the
-      # generated password again whenever the secret changes. With a user in
-      # the database Firefly closes registration. The app key is a generated
-      # secret too (secrets/generated).
-      (
-        {
-          config,
-          lib,
-          pkgs,
-          ...
-        }:
-        let
-          cfg = config.services.firefly-iii;
-          email = "joni@greb.es";
-          password = config.age.secrets.firefly-iii-atlas-joni.path;
-          createUser = pkgs.writeText "firefly-iii-user.php" ''
-            <?php
-            require '${cfg.package}/vendor/autoload.php';
-            $app = require '${cfg.package}/bootstrap/app.php';
-            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            $users = app(FireflyIII\Repositories\User\UserRepositoryInterface::class);
-            $pw = trim(file_get_contents('${password}'));
-            $user = $users->findByEmail('${email}')
-              ?? $users->store(['email' => '${email}', 'role' => 'owner']);
-            if (!Illuminate\Support\Facades\Hash::check($pw, $user->password)) {
-              $users->changePassword($user, $pw);
-            }
-          '';
-        in
-        {
-          services.firefly-iii = {
-            enable = true;
-            enableNginx = true;
-            virtualHost = "flyiii.greb.es";
-            settings = {
-              APP_KEY_FILE = config.age.secrets.firefly-iii-atlas-key.path;
-              SITE_OWNER = email;
-              # phoebe: believed on X-Forwarded-For and -Proto
-              TRUSTED_PROXIES = lib.concatStringsSep "," config.publicProxy.trustedProxies;
-            };
-          };
-          publicProxy.expose.firefly-iii = {
-            subdomain = "flyiii";
-            port = 80;
-          };
-
-          # The Data Importer (CSV and bank feed) at flyiii-import.greb.es, see
-          # `publicProxy.expose.firefly-importer` above: the hub reaches all of it,
-          # everyone else only the bank's return path. It reaches Firefly on
-          # localhost and asks for the access token (Profile > OAuth in Firefly)
-          # at the start of an import, so no token is stored.
-          services.firefly-iii-data-importer = {
-            enable = true;
-            enableNginx = true;
-            virtualHost = "importer";
-            settings = {
-              FIREFLY_III_URL = "http://localhost";
-              VANITY_URL = "https://flyiii.greb.es";
-              # phoebe: believed on X-Forwarded-Proto, so that the redirect URL it
-              # sends to the bank is https
-              TRUSTED_PROXIES = lib.concatStringsSep "," config.publicProxy.trustedProxies;
-            };
-          };
-          services.nginx.virtualHosts.importer.listen = [
-            {
-              addr = "0.0.0.0";
-              port = 8081;
-            }
-          ];
-
-          systemd.services.firefly-iii-user = {
-            after = [ "firefly-iii-setup.service" ];
-            requires = [ "firefly-iii-setup.service" ];
-            requiredBy = [ "phpfpm-firefly-iii.service" ];
-            before = [ "phpfpm-firefly-iii.service" ];
-            restartTriggers = [ config.age.secrets.firefly-iii-atlas-joni.rekeyFile ];
-            script = ''
-              APP_KEY="$(< ${config.age.secrets.firefly-iii-atlas-key.path})" ${cfg.package.phpPackage}/bin/php ${createUser}
-            '';
-            serviceConfig = {
-              Type = "oneshot";
-              RemainAfterExit = true;
-              User = cfg.user;
-              Group = cfg.group;
-              WorkingDirectory = cfg.package;
-            };
-          };
-
-          persist.directories = [
-            {
-              directory = cfg.dataDir;
-              inherit (cfg) user group;
-              mode = "0710";
-            }
-            {
-              directory = config.services.firefly-iii-data-importer.dataDir;
-              inherit (config.services.firefly-iii-data-importer) user group;
-              mode = "0710";
-            }
-          ];
-          # Daily copy of the database to the RAID, 30 days kept. `.backup`
-          # is consistent while Firefly writes. Only the database: uploaded
-          # attachments (storage/upload) are not in it. The RAID covers a dead
-          # disk, not a deleted file or a dead machine: copy /data/backup off
-          # the box now and then.
-          systemd.tmpfiles.rules = [ "d /data/backup/firefly-iii 0700 ${cfg.user} ${cfg.group} -" ];
-          systemd.services.firefly-iii-backup = {
-            unitConfig.RequiresMountsFor = "/data";
-            path = [ pkgs.sqlite ];
-            script = ''
-              dir=/data/backup/firefly-iii
-              sqlite3 ${cfg.dataDir}/storage/database/database.sqlite ".backup $dir/database-$(date +%F).sqlite"
-              find $dir -name 'database-*.sqlite' -mtime +30 -delete
-            '';
-            serviceConfig = {
-              Type = "oneshot";
-              User = cfg.user;
-              Group = cfg.group;
-            };
-          };
-          systemd.timers.firefly-iii-backup = {
-            wantedBy = [ "timers.target" ];
-            timerConfig = {
-              OnCalendar = "daily";
-              Persistent = true;
-            };
-          };
-          age.secrets = lib.genAttrs [ "firefly-iii-atlas-joni" "firefly-iii-atlas-key" ] (name: {
-            owner = cfg.user;
-            generator = {
-              script =
-                { pkgs, ... }:
-                "${pkgs.pwgen}/bin/pwgen -s ${if name == "firefly-iii-atlas-key" then "32" else "24"} 1";
-              tags = [ "password" ];
-            };
-          });
         }
       )
 

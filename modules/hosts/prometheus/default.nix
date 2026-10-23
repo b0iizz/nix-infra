@@ -48,7 +48,7 @@ withInputs
         modules = [
           # the Data Importer's name goes to phoebe through the hub tunnel, so
           # that the browser here gets the whole app and the internet only the
-          # bank's return path (modules/hosts/atlas). Firefox keeps /etc/hosts
+          # bank's return path (modules/roles/firefly-iii.nix). Firefox keeps /etc/hosts
           # names out of DNS over HTTPS (network.trr.exclude-etc-hosts)
           {
             networking.hosts.${lib.head config.wireguard.resolved.hub.members.phoebe.addresses} = [
