@@ -1,5 +1,6 @@
 # Firefly III (personal finance) and its Data Importer, published through the
-# publicProxy gateways (modules/public-proxy/), on nixpkgs' modules with SQLite
+# publicProxy gateways (modules/public-proxy/), on nixpkgs' modules with PostgreSQL
+# (SQLite managed about 10 imported transactions a minute on atlas's btrfs)
 # and their own nginx.
 #
 #   roles = [ "firefly-iii" ];   # atlas, on a host with /data (the RAID)
@@ -28,8 +29,9 @@
 #   agenix rekey -a
 #
 # The Data Importer (CSV and bank feed) listens on port 8081 on the origin.
-# It reaches Firefly on localhost and asks for the access token (Profile >
-# OAuth in Firefly) at the start of an import, so no token is stored. The
+# It reaches Firefly on localhost and logs in with an OAuth client you make in
+# Firefly (Profile > OAuth > OAuth Clients, "Keep a secret?" unticked,
+# redirect URL https://<importerDomain>/callback), so no token is stored. The
 # redirect URL it gives the bank is built from the name the browser used, so
 # the whole flow has to run on `importerDomain` (https://<importerDomain>/eb-callback
 # in the Enable Banking application). The gateway answers 404 for all but that
@@ -40,11 +42,14 @@
 # ponytail: the /24 of the hub is assumed.
 #
 # State is in /var/lib/firefly-iii and /var/lib/firefly-iii-data-importer and
-# survives the wiped root through `persist`. A daily copy of the database goes
-# to /data/backup/firefly-iii (the RAID), 30 days kept; `.backup` is
-# consistent while Firefly writes. Only the database: uploaded attachments
-# (storage/upload) are not in it. The RAID covers a dead disk, not a deleted
-# file or a dead machine: copy /data/backup off the box now and then.
+# survives the wiped root through `persist`, as does the database in
+# /var/lib/postgresql (Firefly connects as its own system user over the
+# socket, no password). A daily `pg_dump` goes to /data/backup/firefly-iii (the
+# RAID), 30 days kept. Restore into an empty database with
+# `gunzip -c database-<date>.sql.gz | psql firefly-iii` as the firefly-iii
+# user. Only the database: uploaded attachments (storage/upload) are not in it.
+# The RAID covers a dead disk, not a deleted file or a dead machine: copy
+# /data/backup off the box now and then.
 { self, config, ... }:
 let
   secretsDir = config.registry.secretsDir;
@@ -122,6 +127,9 @@ in
           settings = {
             APP_KEY_FILE = appKey;
             SITE_OWNER = jc.owner;
+            DB_CONNECTION = "pgsql";
+            DB_DATABASE = cfg.user;
+            DB_USERNAME = cfg.user;
             # the gateways: believed on X-Forwarded-For and -Proto
             TRUSTED_PROXIES = proxies;
           };
@@ -131,6 +139,19 @@ in
           port = 80;
         };
 
+        services.postgresql = {
+          enable = true;
+          ensureDatabases = [ cfg.user ];
+          ensureUsers = [
+            {
+              name = cfg.user;
+              ensureDBOwnership = true;
+            }
+          ];
+        };
+        # the tables must exist before the setup migrates them
+        systemd.services.firefly-iii-setup.requires = [ "postgresql.target" ];
+
         services.firefly-iii-data-importer = {
           enable = true;
           enableNginx = true;
@@ -138,6 +159,8 @@ in
           settings = {
             FIREFLY_III_URL = "http://localhost";
             VANITY_URL = "https://${jc.domain}";
+            # debug writes a line per request and per row, and the token
+            LOG_LEVEL = "info";
             ENABLE_BANKING_APP_ID_FILE = config.age.secrets.${secretOf "eb-id"}.path;
             ENABLE_BANKING_PRIVATE_KEY_FILE = config.age.secrets.${secretOf "eb-key"}.path;
             # ponytail: asks icanhazip.com on each import; hardcode the home
@@ -195,16 +218,30 @@ in
             [
               cfg
               importer
-            ];
+            ]
+          ++ [
+            {
+              directory = "/var/lib/postgresql";
+              user = "postgres";
+              group = "postgres";
+              mode = "0750";
+            }
+          ];
 
         systemd.tmpfiles.rules = [ "d /data/backup/firefly-iii 0700 ${cfg.user} ${cfg.group} -" ];
         systemd.services.firefly-iii-backup = {
           unitConfig.RequiresMountsFor = "/data";
-          path = [ pkgs.sqlite ];
+          path = [
+            config.services.postgresql.package
+            pkgs.gzip
+          ];
+          # a failed dump leaves .partial behind, never a short database-*.sql.gz
           script = ''
+            set -o pipefail
             dir=/data/backup/firefly-iii
-            sqlite3 ${cfg.dataDir}/storage/database/database.sqlite ".backup $dir/database-$(date +%F).sqlite"
-            find $dir -name 'database-*.sqlite' -mtime +30 -delete
+            pg_dump ${cfg.user} | gzip > $dir/.partial
+            mv $dir/.partial $dir/database-$(date +%F).sql.gz
+            find $dir -name 'database-*.sql.gz' -mtime +30 -delete
           '';
           serviceConfig = {
             Type = "oneshot";
