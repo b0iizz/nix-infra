@@ -13,7 +13,9 @@
 # Firefly has no declarative users and nixpkgs' module makes none, so
 # `firefly-iii-user` creates the owner before the web app starts and sets the
 # generated password again whenever the secret changes. With a user in the
-# database Firefly closes registration. Both secrets are generated
+# database Firefly closes registration. The script also does what a
+# registration does after creating the user: its user group (without it every
+# page is a 500) and the exchange rates. Both secrets are generated
 # (`agenix generate`): `firefly-iii-<host>-owner` is the password,
 # `firefly-iii-<host>-key` the app key.
 #
@@ -80,6 +82,12 @@ in
         $pw = trim(file_get_contents('${password}'));
         $user = $users->findByEmail('${jc.owner}')
           ?? $users->store(['email' => '${jc.owner}', 'role' => 'owner']);
+        // what registration does after the user exists (the listener sends
+        // mails too, which are not set up): the group every query needs
+        if ($user->user_group_id === null) {
+          FireflyIII\Console\Commands\Correction\CreatesGroupMemberships::createGroupMembership($user);
+          (new Database\Seeders\ExchangeRateSeeder())->run();
+        }
         if (!Illuminate\Support\Facades\Hash::check($pw, $user->password)) {
           $users->changePassword($user, $pw);
         }
