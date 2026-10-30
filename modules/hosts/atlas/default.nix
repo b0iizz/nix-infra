@@ -395,6 +395,15 @@
               (modrinth "fALzjamp" "4Eotm6ov" "Chunky-Fabric-1.5.3.jar"
                 "b83bfe7b218d0aa6232af977ae741dc1f82b10e50cd12bb759f65cf416b8b62beccb543e587ef0b9670abe03815660f8e091bc6823624d65cf07300571573516"
               )
+              # LOD streaming: clients with Distant Horizons or Voxy (the
+              # latter needs the same mod installed on the client) get
+              # distant terrain from the server instead of generating it
+              (modrinth "uCdwusMi" "TGgEbP9A" "DistantHorizons-3.3.4-26.3-fabric-neoforge.jar"
+                "0b90b1b08d99974bfc3c8e86b2ceb252e2f91715ed66b925004c28335fb44e1bddbbb6b8043e4d4d53c87ed247789cd1788b1ba4e3f4394efe154e0c59cff236"
+              )
+              (modrinth "84zcagOb" "pelnHKPK" "voxy-server-side-fabric.jar"
+                "4ef6ff1488e27657b1020e24a2380b7054f3a5e02a27e2ac18a5a16803b1713a8bca81a279420446b0638c3fae02d32ddf39581060b6ab0891b22b1958c7825d"
+              )
               (modrinth "r0v8vy1s" "nSBWPz6x" "alternate-current-mc26.3-1.9.0.jar"
                 "347fa8d0338a7e113c0cde70306d05037dbf9fc1e33c476159b4f5cf7b4fce8d3798d820ebf0e0dedd8450417802cb3a030bdcbecaf509961a83b2e43a469ad5"
               )
