@@ -43,11 +43,13 @@
         # password: admin may do anything everywhere, the top is admin's
         # only, `public` is read by everyone and edited by the family,
         # `video`, `music`, `audiobooks` and `images` are the family's (guests
-        # see nothing)
+        # see nothing), `upload` is read and written by every account,
+        # `guest` included, and by nobody who is not logged in
         copyparty.accounts = [
           "admin"
           "joni"
           "anni"
+          "guest"
         ];
         copyparty.groups.family = [
           "joni"
@@ -68,7 +70,19 @@
         networking.firewall.interfaces.${config.wireguard.resolved.hub.interface}.allowedTCPPorts = [
           3922
         ];
+        # simple on purpose: 8 pronounceable lowercase letters
+        age.secrets.copyparty-atlas-guest.generator.script =
+          { pkgs, ... }: lib.mkForce "${pkgs.pwgen}/bin/pwgen -A0 8 1";
         copyparty.volumes = {
+          "/upload" = {
+            path = "/data/share/upload";
+            access.rwmd = [
+              "admin"
+              "joni"
+              "anni"
+              "guest"
+            ];
+          };
           "/" = {
             path = "/data/share";
             access.rwmd = [ "admin" ];
