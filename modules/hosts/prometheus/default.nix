@@ -42,6 +42,7 @@ withInputs
           "office"
           "gaming"
           "bitwarden"
+          "zotero"
           "uni-augsburg-share"
         ];
 
