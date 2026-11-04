@@ -371,7 +371,8 @@ in
   # needs no knowledge of which browsers the host has. The `librewolf` and
   # `firefox` roles apply it to their wrapper:
   #
-  #   browser.extensions.<id> = "<slug>";   force-installed from addons.mozilla.org
+  #   browser.extensions.<id> = "<slug>";   force-installed from addons.mozilla.org,
+  #                                         or from the URL when it starts with https://
   #   browser.nativeMessagingHosts = [ pkg ];   programs the extensions talk to
   #
   # ponytail: the add-ons are fetched by the browser from AMO, signed, but not
@@ -414,7 +415,11 @@ in
               }
               // lib.mapAttrs (_: slug: {
                 installation_mode = "force_installed";
-                install_url = "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
+                install_url =
+                  if lib.hasPrefix "https://" slug then
+                    slug
+                  else
+                    "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
               }) config.browser.extensions;
           };
         passthru.settings.nativeMessagingHosts = old: old ++ config.browser.nativeMessagingHosts;

@@ -29,7 +29,9 @@
       ];
 
       # in the browsers of the host (`librewolf`, `firefox` roles)
-      browser.extensions."zotero@chnm.gmu.edu" = "zotero-connector";
+      # not on addons.mozilla.org: Zotero hosts the signed xpi, this redirects to the latest
+      browser.extensions."zotero@chnm.gmu.edu" =
+        "https://www.zotero.org/download/connector/dl?browser=firefox";
 
       # ponytail: Zotero 10.0.4 embeds Firefox ESR 140, end-of-life since 2026-10-13, so it
       # renders snapshots with an unpatched engine. Drop this once nixpkgs ships a Zotero on ESR 153.
