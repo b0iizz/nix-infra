@@ -182,8 +182,9 @@ in
         # PHP's 30 s of CPU time killed it at row ~1100, and nginx's 60 s gave
         # the browser a 504. The gateway's proxy_read_timeout below matches.
         services.nginx.virtualHosts.importer.extraConfig = "fastcgi_read_timeout ${importSeconds}s;";
-        services.phpfpm.pools.firefly-iii-data-importer.phpOptions =
-          "max_execution_time = ${importSeconds}";
+        services.phpfpm.pools.firefly-iii-data-importer.phpOptions = {
+          max_execution_time = importSeconds;
+        };
         publicProxy.expose.firefly-importer = {
           domains = [ jc.importerDomain ];
           port = 8081;

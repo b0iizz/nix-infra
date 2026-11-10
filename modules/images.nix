@@ -96,7 +96,20 @@ withInputs
         let
           facter = inputs'.nixos-facter.packages.default;
           disko = pkgs.disko; # the input's closure carries a copy of nixpkgs
-          images = inputs.nixos-images.nixosModules;
+          images = inputs.nixos-images.nixosModules // {
+            # ponytail: nixos-images still sets `boot.initrd.systemd.enable`,
+            # which nixpkgs removed (the initrd is always systemd); drop the
+            # line until it does.
+            kexec-installer =
+              (pkgs.applyPatches {
+                name = "nixos-images-no-initrd-systemd-enable";
+                src = inputs.nixos-images;
+                postPatch = ''
+                  sed -i '/boot.initrd.systemd.enable = /d' nix/restore-remote-access.nix
+                '';
+              })
+              + "/nix/kexec-installer/module.nix";
+          };
 
           installer =
             modules:

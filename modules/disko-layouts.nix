@@ -205,6 +205,15 @@ withInputs
         { config, pkgs, ... }:
         let
           cfg = config.disko-layouts;
+          # ponytail: disko still sets `boot.initrd.systemd.enable`, which nixpkgs
+          # removed (the initrd is always systemd); drop the line until disko does.
+          diskoPatched = inputs.nixpkgs.legacyPackages.x86_64-linux.applyPatches {
+            name = "disko-no-initrd-systemd-enable";
+            src = inputs.disko;
+            postPatch = ''
+              sed -i '/boot.initrd.systemd.enable = /d' lib/types/luks.nix
+            '';
+          };
           ram = cfg.ramBytes;
           byMountpoint = lib.groupBy (c: c.mountpoint) cfg.claims;
         in
@@ -212,7 +221,7 @@ withInputs
           key = "disko-layouts";
 
           imports = [
-            inputs.disko.nixosModules.disko
+            "${diskoPatched}/module.nix"
             nixosModules.disk-select
           ];
 
@@ -509,17 +518,9 @@ withInputs
             fileSystems."/etc/ssh".neededForBoot = true;
             fileSystems."/var/lib/nixos".neededForBoot = true;
 
-            # Needs systemd in the initrd: the wipe must be ordered after a
-            # hibernation resume (the resume restores the hibernated system, whose
-            # root must still be intact) and before `/` is mounted.
-            boot.initrd.systemd.enable = mkDefault true;
-            assertions = [
-              {
-                assertion = config.boot.initrd.systemd.enable;
-                message = "disko-root-impermanence wipes / from the systemd initrd; enable boot.initrd.systemd.";
-              }
-            ];
-
+            # The wipe must be ordered after a hibernation resume (the resume
+            # restores the hibernated system, whose root must still be intact)
+            # and before `/` is mounted. The initrd is always systemd now.
             boot.initrd.systemd.services.rollback-root = {
               description = "Move the btrfs root subvolume aside and recreate it empty";
               wantedBy = [ "initrd.target" ];
