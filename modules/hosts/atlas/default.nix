@@ -2,7 +2,8 @@
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
 # and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
-# Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`).
+# Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`),
+# and wger (fitness) on the hub tunnel only (role `wger`).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -25,6 +26,7 @@
       "jellyfin-theme"
       "ingest"
       "firefly-iii"
+      "wger"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -353,6 +355,27 @@
               }
             ) secrets
           );
+        }
+      )
+
+      # wger, at http://<atlas's hub address>:8180 through the tunnel only
+      # (modules/roles/wger.nix); the password of its `admin` is generated
+      (
+        { config, ... }:
+        let
+          secret = "wger-${config.host-context.hostName}-admin";
+        in
+        {
+          wger.adminPasswordFile = config.age.secrets.${secret}.path;
+          # a regenerated secret changes its ciphertext, which reruns the setup
+          systemd.services.wger-setup.restartTriggers = [ config.age.secrets.${secret}.rekeyFile ];
+          age.secrets.${secret} = {
+            owner = "wger";
+            generator = {
+              script = { pkgs, ... }: "${pkgs.pwgen}/bin/pwgen -s 24 1";
+              tags = [ "password" ];
+            };
+          };
         }
       )
 
