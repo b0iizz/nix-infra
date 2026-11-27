@@ -194,6 +194,7 @@ withInputs
               nameOf = url: if url == "/home/joni" then "home" else lib.removePrefix "/" url;
               user = config.users.users.joni;
               dir = "${user.home}/nas";
+              knownHosts = pkgs.writeText "atlas-sftp-known_hosts" "[${hub}]:3922 ${lib.fileContents ./atlas-sftp-host.pub}\n";
             in
             {
               # SFTP over the hub tunnel with joni's plain key (above), one mount
@@ -218,16 +219,16 @@ withInputs
                       "IdentityFile=${config.age.secrets.copyparty-sftp-joni.path}"
                       "reconnect"
                       "ServerAliveInterval=15"
-                      # ponytail: the SFTP server's host key is trusted at the
-                      # first use; pin it when the hub gets more members
-                      "StrictHostKeyChecking=accept-new"
-                      "UserKnownHostsFile=/var/lib/nas-mounts/known_hosts"
+                      # atlas's SFTP host key, copied from it through the hub
+                      # (copyparty keeps it in /var/lib/copyparty, RSA only);
+                      # check: ssh-keygen -lf the ssh_host_rsa_key there
+                      "StrictHostKeyChecking=yes"
+                      "UserKnownHostsFile=${knownHosts}"
                     ];
                   }
                 ) urls
               );
               environment.systemPackages = [ pkgs.sshfs ];
-              persist.directories = [ "/var/lib/nas-mounts" ];
               systemd.tmpfiles.rules = [ "d ${dir} 0755 joni ${user.group} -" ];
             }
           )
