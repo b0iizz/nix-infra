@@ -1,16 +1,21 @@
-# wger (workout, nutrition and weight tracker) for the people of the house, on
-# the `hub` WireGuard network only: nothing is published through the gateway
-# phoebe and the port is open on the tunnel interface alone, so the LAN and
-# the internet get nothing. nixpkgs has no wger, the package is
-# modules/roles/_wger-package.nix.
+# wger (workout, nutrition and weight tracker) for the people of the house.
+# nixpkgs has no wger, the package is modules/roles/_wger-package.nix.
 #
 #   roles = [ "wger" ];   # atlas
 #   wger.adminPasswordFile = config.age.secrets.wger-<host>-admin.path;
+#   wger.publicUrl = "https://wger.example.org";          # optional, below
+#   wger.trustedProxies = config.publicProxy.trustedProxies;
+#   publicProxy.expose.wger = { subdomain = "wger"; port = 8182; };
 #
-# Reached at http://<hub address of the host>:8180, e.g. from prometheus with
-# the tunnel up, and from the wger app on a phone (server URL the same).
-# Plain HTTP is on purpose: WireGuard encrypts it, and a name with a
-# certificate would need DNS entries on every client.
+# Two ways in. On the `hub` WireGuard network at http://<hub address of the
+# host>:8180 (plain HTTP on purpose: WireGuard encrypts it), with the port open
+# on the tunnel interface alone. And, with `publicUrl`, through the gateway
+# phoebe at that address: port 8182 is only open to the gateway's tunnel (the
+# `expose` above), phoebe adds TLS, the rate limit and the fail2ban bans. The
+# gateway's port believes X-Forwarded-For, -Proto and the Host header of
+# `trustedProxies` and of nobody else, so the login lockout counts the real
+# client (a shared count would let anyone lock `admin` out for everyone); the
+# hub port believes none of them.
 #
 # nginx (own virtual host, own port) serves the static files and the uploads
 # and hands the rest to gunicorn on 127.0.0.1:8181, one worker with threads:
@@ -59,6 +64,8 @@ let
       port = 8180;
       state = "/var/lib/wger";
       url = "http://${address}:${toString port}";
+      gatewayPort = 8182;
+      public = cfg.publicUrl != null;
 
       environment = {
         PYTHONPATH = "${pkg}/share/wger";
@@ -72,8 +79,10 @@ let
         # the collected files, with the manifest of their hashed names
         DJANGO_STATIC_ROOT = "${pkg}/static";
         DJANGO_MEDIA_ROOT = "${state}/media";
-        SITE_URL = url;
-        CSRF_TRUSTED_ORIGINS = url;
+        SITE_URL = if public then cfg.publicUrl else url;
+        CSRF_TRUSTED_ORIGINS = lib.concatStringsSep "," ([ url ] ++ lib.optional public cfg.publicUrl);
+        # the gateway's port says https; the hub port sends no header
+        X_FORWARDED_PROTO_HEADER_SET = lib.boolToString public;
         ALLOW_REGISTRATION = "False";
         ALLOW_GUEST_USERS = "False";
         # wger's default, the cache handler, does not lock anyone out on the
@@ -95,14 +104,53 @@ let
       };
 
       python = lib.getExe pkg.python;
+
+      # a virtual host: the static files and uploads from disk, the rest to
+      # gunicorn. `host` and `proto` are what Django is told about the request
+      site = listenPort: host: proto: extra: {
+        listen = [
+          {
+            addr = "0.0.0.0";
+            port = listenPort;
+          }
+        ];
+        extraConfig = extra;
+        locations."/static/".alias = "${pkg}/static/";
+        locations."/media/".alias = "${state}/media/";
+        locations."/" = {
+          proxyPass = "http://127.0.0.1:8181";
+          extraConfig = ''
+            proxy_set_header Host ${host};
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto ${proto};
+            client_max_body_size 50M;
+          '';
+        };
+      };
     in
     {
       imports = [ self.modules.nixos.persist ];
 
-      options.wger.adminPasswordFile = mkOption {
-        type = types.str;
-        example = "/run/agenix/wger-atlas-admin";
-        description = "File with the password of the `admin` user, readable by the `wger` user.";
+      options.wger = {
+        adminPasswordFile = mkOption {
+          type = types.str;
+          example = "/run/agenix/wger-atlas-admin";
+          description = "File with the password of the `admin` user, readable by the `wger` user.";
+        };
+        publicUrl = mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          example = "https://wger.example.org";
+          description = ''
+            Where the gateway publishes wger (with `publicProxy.expose` for
+            port 8182 in the host). Null: the hub tunnel only.
+          '';
+        };
+        trustedProxies = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = "Addresses of the gateways, the only ones believed on port 8182.";
+        };
       };
 
       config = {
@@ -199,24 +247,16 @@ let
 
         services.nginx = {
           enable = true;
-          virtualHosts.wger = {
-            listen = [
-              {
-                addr = "0.0.0.0";
-                inherit port;
-              }
-            ];
-            locations."/static/".alias = "${pkg}/static/";
-            locations."/media/".alias = "${state}/media/";
-            locations."/" = {
-              proxyPass = "http://127.0.0.1:8181";
-              extraConfig = ''
-                proxy_set_header Host $host:$server_port;
-                proxy_set_header X-Forwarded-For $remote_addr;
-                client_max_body_size 50M;
-              '';
-            };
-          };
+          virtualHosts.wger = site port "$host:$server_port" "$scheme" "";
+          # the gateway's port: the real client, scheme and name come from the
+          # gateway's headers (real_ip_recursive is off: the last address of
+          # X-Forwarded-For, the one the gateway saw, is the client)
+          virtualHosts.wger-public = lib.mkIf public (
+            site gatewayPort "$host" "$http_x_forwarded_proto" ''
+              ${lib.concatMapStrings (a: "set_real_ip_from ${a};\n") cfg.trustedProxies}
+              real_ip_header X-Forwarded-For;
+            ''
+          );
         };
         networking.firewall.interfaces.${hub.interface}.allowedTCPPorts = [ port ];
 
@@ -291,6 +331,8 @@ in
           # the exercises of wger.de are not reachable from the sandbox
           systemd.timers.wger-sync-exercises.enable = false;
           wger.adminPasswordFile = "/etc/wger-admin-pw";
+          wger.publicUrl = "https://wger.test";
+          wger.trustedProxies = [ "192.168.1.1" ];
           environment.etc."wger-admin-pw" = {
             text = "pw-admin\n";
             user = "wger";
@@ -300,13 +342,19 @@ in
         testScript = ''
           base = "http://192.168.1.1:8180"
           jar = "/tmp/jar"
+          # what phoebe sends to port 8182 for a client at 203.0.113.<n>; the
+          # node is its own gateway (trustedProxies), over the public name
+          pub = "http://192.168.1.1:8182"
+          def via_gateway(n: int) -> str:
+              return f"-H 'Host: wger.test' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 203.0.113.{n}'"
 
-          def login(password: str, base: str = base) -> str:
+          def login(password: str, base: str = base, headers: str = "", referer: str = "") -> str:
+              referer = referer or base
               # the status of the POST: 302 when the login worked
               return machine.succeed(
-                  f"rm -f {jar}; curl -s -c {jar} {base}/en/user/login -o /tmp/login.html; "
+                  f"rm -f {jar}; curl -s {headers} -c {jar} {base}/en/user/login -o /tmp/login.html; "
                   f"token=$(grep -o 'name=\"csrfmiddlewaretoken\" value=\"[^\"]*' /tmp/login.html | head -1 | sed 's/.*value=\"//'); "
-                  f"curl -s -o /dev/null -w '%{{http_code}}' -b {jar} -c {jar} -e {base}/en/user/login "
+                  f"curl -s {headers} -o /dev/null -w '%{{http_code}}' -b {jar} -c {jar} -e {referer}/en/user/login "
                   f"--data-urlencode csrfmiddlewaretoken=$token --data-urlencode login=admin "
                   f"--data-urlencode password={password} {base}/en/user/login"
               ).strip()
@@ -314,6 +362,7 @@ in
           machine.wait_for_unit("wger.service")
           machine.wait_for_open_port(8181)
           machine.wait_for_open_port(8180)
+          machine.wait_for_open_port(8182)
 
           with subtest("the site answers on the hub address, the static files from nginx"):
               machine.succeed(f"curl -sf {base}/en/user/login | grep -i csrfmiddlewaretoken")
@@ -328,6 +377,12 @@ in
               code = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {base}/en/user/registration").strip()
               assert code == "302", f"registration answered {code}"
 
+          with subtest("through the gateway: https is believed"):
+              assert login("pw-admin", pub, via_gateway(1), "https://wger.test") == "302", "no login through the gateway"
+              # a secure request wants an https Referer, so it is seen as secure
+              code = login("pw-admin", pub, via_gateway(1), "http://wger.test")
+              assert code == "403", f"an http Referer passed for a request said to be https, got {code}"
+
           with subtest("a second run of the setup keeps everything"):
               machine.succeed("systemctl restart wger-setup")
               machine.wait_for_open_port(8181)
@@ -341,6 +396,19 @@ in
               code = login("pw-admin")
               assert code == "429", f"ten wrong passwords did not lock the address, got {code}"
               assert login("pw-admin", "http://127.0.0.1:8180") == "302", "the lockout shut out another address"
+
+          with subtest("through the gateway the lockout counts the client behind it"):
+              # the node itself (the gateway here) is locked out above on port 8180
+              for _ in range(10):
+                  login("wrong", pub, via_gateway(2), "https://wger.test")
+              code = login("pw-admin", pub, via_gateway(2), "https://wger.test")
+              assert code == "429", f"client 2 was not locked out, got {code}"
+              assert login("pw-admin", pub, via_gateway(3), "https://wger.test") == "302", "client 3 was locked out with client 2"
+
+          with subtest("the hub port does not believe X-Forwarded-For"):
+              # client 2 is locked out; on the hub port the header is ignored,
+              # so a login claiming to be client 2 is counted as 127.0.0.1
+              assert login("pw-admin", "http://127.0.0.1:8180", via_gateway(2)) == "302", "the hub port believed X-Forwarded-For"
         '';
       };
     };

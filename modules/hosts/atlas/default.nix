@@ -3,7 +3,7 @@
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
 # and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
 # Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`),
-# and wger (fitness) on the hub tunnel only (role `wger`).
+# and wger (fitness) at wger.greb.es and on the hub tunnel (role `wger`).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -358,7 +358,8 @@
         }
       )
 
-      # wger, at http://<atlas's hub address>:8180 through the tunnel only
+      # wger, at https://wger.greb.es through the gateway phoebe and at
+      # http://<atlas's hub address>:8180 through the hub tunnel
       # (modules/roles/wger.nix); the password of its `admin` is generated
       (
         { config, ... }:
@@ -367,6 +368,14 @@
         in
         {
           wger.adminPasswordFile = config.age.secrets.${secret}.path;
+          wger.publicUrl = "https://wger.greb.es";
+          wger.trustedProxies = config.publicProxy.trustedProxies;
+          # port 8182 is the gateway's, open to its tunnel only (modules/roles/wger.nix)
+          publicProxy.expose.wger = {
+            subdomain = "wger";
+            port = 8182;
+            maxBodySize = "50M";
+          };
           # a regenerated secret changes its ciphertext, which reruns the setup
           systemd.services.wger-setup.restartTriggers = [ config.age.secrets.${secret}.rekeyFile ];
           age.secrets.${secret} = {
