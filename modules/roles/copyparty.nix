@@ -15,7 +15,9 @@
 #   };
 #   copyparty.volumes."/" = { ... };   # replaces the default
 #   copyparty.groups.family = [ "alice" "bob" ];   # grant to "@family"
-#   copyparty.homes = "/data/homes";   # /home/<account>, for its owner only
+#   copyparty.homes = "/data/homes";   # /home/<account>, for its owner only;
+#                                      # outside every volume's path, so with
+#                                      # this one `/` cannot stay at /data
 #   copyparty.usernames = true;        # log in with name and password
 #   copyparty.sftp.addresses = [ "10.10.0.10" ];   # SFTP on port 3922
 #   copyparty.sftp.keys.alice = [ "ssh-ed25519 AAAA..." ];
@@ -171,9 +173,9 @@ withInputs
               example = "/data/homes";
               description = ''
                 Gives each account a private folder at `/home/<account>`,
-                kept in `<homes>/<account>`. Null: no home folders. Keep it
-                outside the other volumes' paths, or their readers see the
-                homes too.
+                kept in `<homes>/<account>`. Null: no home folders. It must
+                lie outside the other volumes' paths (checked), or their
+                readers see the homes too: move `/` off /data.
               '';
             };
 
@@ -235,6 +237,12 @@ withInputs
                     message = "copyparty: volume ${url} grants `${perm}` to an account missing from `copyparty.accounts` or a group missing from `copyparty.groups`";
                   }) v.access
                 ) cfg.volumes
+              )
+              ++ lib.optionals (cfg.homes != null) (
+                lib.mapAttrsToList (url: v: {
+                  assertion = !(cfg.homes == v.path || lib.hasPrefix "${v.path}/" cfg.homes);
+                  message = "copyparty: homes (${cfg.homes}) lies inside volume ${url} (${v.path}), whose readers would see every home; move the volume or the homes";
+                }) cfg.volumes
               )
               ++ lib.mapAttrsToList (g: members: {
                 assertion = lib.all (a: lib.elem a cfg.accounts) members;

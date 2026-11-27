@@ -73,6 +73,8 @@
         # simple on purpose: 8 pronounceable lowercase letters
         age.secrets.copyparty-atlas-guest.generator.script =
           { pkgs, ... }: lib.mkForce "${pkgs.pwgen}/bin/pwgen -A0 8 1";
+        # /home/<account> for its owner only, outside the volumes of /data/share
+        copyparty.homes = "/data/homes";
         copyparty.volumes = {
           "/upload" = {
             path = "/data/share/upload";
