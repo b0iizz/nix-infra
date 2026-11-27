@@ -85,6 +85,7 @@ let
         builtins.toJSON {
           baseUrl = "http://127.0.0.1:8096";
           stateFile = "${cfg.dataDir}/declarative-setup.json";
+          pluginsDir = "${cfg.dataDir}/plugins";
           inherit (jc)
             admin
             users
@@ -589,6 +590,16 @@ in
           out = last_run()
           print(out)
           assert "changed:" not in out, out
+
+          # an old version of a plugin left next to the new one is removed (two
+          # versions together make the real Jellyfin exit at start)
+          machine.succeed("mkdir '/var/lib/jellyfin/plugins/Test Plugin_0.9.0.0'")
+          machine.succeed("systemctl restart jellyfin-setup")
+          out = last_run()
+          print(out)
+          assert "plugin Test Plugin: removed old Test Plugin_0.9.0.0" in out, out
+          machine.fail("test -e '/var/lib/jellyfin/plugins/Test Plugin_0.9.0.0'")
+          machine.succeed("test -d '/var/lib/jellyfin/plugins/Test Plugin_1.0.0.0'")
 
           # a user made by hand
           machine.succeed("jf-api POST /Users/New -H 'Content-Type: application/json' -d '{\"Name\":\"manual\",\"Password\":\"x\"}'")

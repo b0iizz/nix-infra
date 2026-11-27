@@ -9,6 +9,8 @@ base=$(jq -r .baseUrl "$desired")
 state_file=$(jq -r .stateFile "$desired")
 client='MediaBrowser Client="jellyfin-setup", Device="nixos", DeviceId="jellyfin-setup", Version="1"'
 restart=0
+plugins_dir=$(jq -r .pluginsDir "$desired")
+shopt -s nullglob
 
 # The Authorization header (later with the session token) lives in a file, so it
 # is not in the arguments of curl, which other users can read in the process
@@ -31,11 +33,36 @@ send() {
     -H 'Content-Type: application/json' --data-binary @- "$base$2"
 }
 
+# Two versions of one plugin in the plugins folder make Jellyfin exit at start
+# (the two assemblies clash) and stay down, so keep the newest of each declared
+# plugin. Sets removed=1 when it deleted something.
+removed=0
+dedupe_plugins() {
+  local name dirs stale
+  while read -r name; do
+    dirs=("$plugins_dir/$name"_*/)
+    [ "${#dirs[@]}" -gt 1 ] || continue
+    mapfile -t stale < <(printf '%s\n' "${dirs[@]%/}" | sort -V | head -n -1)
+    rm -r -- "${stale[@]}"
+    removed=1
+    changed "plugin $name: removed old ${stale[*]##*/}"
+  done < <(d '.plugins | keys[]')
+}
+
 # Up when the public info answers and the startup pages do: until then it is
 # still migrating (the first start of a new major version takes minutes).
 wait_api() {
-  local ok=0 info startup
+  local ok=0 info startup state
   for _ in $(seq 300); do
+    # a server that is down will not come up by waiting: say why
+    state=$(systemctl is-active jellyfin.service || true)
+    case $state in
+    inactive | failed)
+      journalctl -u jellyfin.service -n 20 --no-pager >&2
+      echo "jellyfin.service is $state" >&2
+      exit 1
+      ;;
+    esac
     info=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$base/System/Info/Public" || true)
     startup=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$base/Startup/Configuration" || true)
     if [ "$info" = 200 ] && { [ "$startup" = 200 ] || [ "$startup" = 204 ] || [ "$startup" = 401 ]; }; then
@@ -50,6 +77,8 @@ wait_api() {
   exit 1
 }
 
+dedupe_plugins
+[ "$removed" = 0 ] || systemctl restart jellyfin.service
 wait_api
 admin=$(d .admin.name)
 admin_pw_file=$(d .admin.passwordFile)
@@ -191,15 +220,31 @@ done < <(d -c '.plugins | to_entries[]')
 # Plugins load when the server starts: restart now, so that what was just
 # installed (or a changed network setting) is there to be configured below.
 if [ "$restart" = 1 ]; then
+  dedupe_plugins
   systemctl restart jellyfin.service
   wait_api
   restart=0
 fi
 
+# Each declared plugin must now be there at its version. Jellyfin installs
+# another version when the one asked for does not fit its own, and marks a
+# plugin that failed to load: that is only a warning, as a plugin without
+# settings does not stop the rest; its settings fail with a 404 just below.
+plugins=$(get /Plugins)
+while read -r plugin; do
+  name=$(jq -r .key <<<"$plugin")
+  version=$(jq -r .value <<<"$plugin")
+  got=$(jq -r --arg n "$name" '[.[] | select(.Name == $n) | "\(.Version) \(.Status)"][0] // "missing"' <<<"$plugins")
+  if [ "${got% *}" != "$version" ]; then
+    echo "plugin $name: declared $version, Jellyfin has: $got (see the repository's manifest for versions that fit this Jellyfin)" >&2
+    exit 1
+  fi
+  [ "${got#* }" = Active ] || echo "warning: plugin $name is ${got#* }, not Active" >&2
+done < <(d -c '.plugins | to_entries[]')
+
 # -- plugin settings, by the plugin's name in the dashboard, merged into its
 # configuration. ponytail: the values are in the Nix store, so no passwords;
 # add a file reference (like the users' passwordFile) when one is needed.
-plugins=$(get /Plugins)
 mapfile -t plugin_names < <(d '.pluginSettings | keys[]')
 for name in "${plugin_names[@]}"; do
   id=$(jq -r --arg n "$name" '[.[] | select(.Name == $n) | .Id][0] // empty' <<<"$plugins")
