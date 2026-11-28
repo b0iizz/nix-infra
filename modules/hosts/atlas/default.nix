@@ -369,6 +369,10 @@
         {
           wger.adminPasswordFile = config.age.secrets.${secret}.path;
           wger.publicUrl = "https://wger.greb.es";
+          wger.ingredientLanguages = [
+            "de"
+            "en"
+          ];
           wger.trustedProxies = config.publicProxy.trustedProxies;
           # port 8182 is the gateway's, open to its tunnel only (modules/roles/wger.nix)
           publicProxy.expose.wger = {

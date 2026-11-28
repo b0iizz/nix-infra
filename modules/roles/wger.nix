@@ -47,9 +47,13 @@
 # Losing it logs everyone out; it is not data.
 #
 # The exercise library, muscles and equipment are fetched from wger.de once a
-# week (`wger-sync-exercises`, start it by hand for the first fill); the
-# nutrition database is not (hours of download, `manage.py sync-ingredients`
-# if it is ever wanted). Photos and uploads are in /var/lib/wger/media.
+# week (`wger-sync-exercises`, start it by hand for the first fill). The
+# nutrition database (the ingredients the app searches) is a download of hours:
+# with `wger.ingredientLanguages` set, `wger-sync-ingredients` fetches those
+# languages from wger.de, and only when started by hand
+# (`systemctl start wger-sync-ingredients`, no timer; watch it with
+# `journalctl -fu wger-sync-ingredients`). Photos and uploads are in
+# /var/lib/wger/media.
 #
 # State survives the wiped root through `persist`. A daily `pg_dump` goes to
 # /data/backup/wger (the RAID), 30 days kept; restore into an empty database
@@ -211,6 +215,18 @@ let
           description = ''
             Where the gateway publishes wger (with `publicProxy.expose` for
             port 8182 in the host). Null: the hub tunnel only.
+          '';
+        };
+        ingredientLanguages = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [
+            "de"
+            "en"
+          ];
+          description = ''
+            Languages of the ingredient database to fetch from wger.de by
+            hand (`wger-sync-ingredients`). Empty: no such service.
           '';
         };
         trustedProxies = mkOption {
@@ -379,6 +395,15 @@ let
             ExecStart = "${python} manage.py sync-exercises";
           };
         };
+        systemd.services.wger-sync-ingredients = lib.mkIf (cfg.ingredientLanguages != [ ]) {
+          after = [ "wger.service" ];
+          requires = [ "wger-setup.service" ];
+          inherit environment;
+          serviceConfig = serviceConfig // {
+            Type = "oneshot";
+            ExecStart = "${python} manage.py sync-ingredients --languages ${lib.concatStringsSep "," cfg.ingredientLanguages}";
+          };
+        };
         systemd.timers.wger-sync-exercises = {
           wantedBy = [ "timers.target" ];
           timerConfig = {
@@ -476,6 +501,10 @@ in
           systemd.timers.wger-sync-exercises.enable = false;
           wger.adminPasswordFile = "/etc/wger-admin-pw";
           wger.publicUrl = "https://wger.test";
+          wger.ingredientLanguages = [
+            "de"
+            "en"
+          ];
           wger.trustedProxies = [ "192.168.1.1" ];
           environment.etc."wger-admin-pw" = {
             text = "pw-admin\n";
@@ -517,6 +546,10 @@ in
           with subtest("the generated password works, the default one does not"):
               assert login("pw-admin") == "302", "admin could not log in"
               assert login("adminadmin") == "200", "the default password still works"
+
+          with subtest("the ingredient sync is there for German and English, by hand only"):
+              machine.succeed("systemctl cat wger-sync-ingredients | grep -- 'sync-ingredients --languages de,en'")
+              machine.fail("systemctl list-timers --all | grep wger-sync-ingredients")
 
           with subtest("registration is closed"):
               # closed: a redirect to the features page, the form is not served
