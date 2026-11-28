@@ -17,6 +17,20 @@
 # client (a shared count would let anyone lock `admin` out for everyone); the
 # hub port believes none of them.
 #
+# The phone app syncs through PowerSync, a separate service (nixpkgs has none):
+# its container image, pinned by digest, runs under podman on the host network
+# at 127.0.0.1:8183, and nginx serves it at /ps/ on both ports, where the
+# server tells the app to look. It reads the `wger` database by logical
+# replication (`wal_level = logical`, the `powersync` publication of wger's
+# migrations, the `wger` role may replicate) and keeps its state in the schema
+# `powersync` of the same database, as the role `powersync_storage`. Both roles
+# get a password that `wger-powersync-setup` makes on the first start
+# (/var/lib/wger/powersync.env, root only); they log in over 127.0.0.1. The
+# sync rules, wger-sync-rules.yaml, are wger's own for 2.7.0: take the new ones
+# from github.com/wger-project/docker (services/config-powersync) when wger is
+# updated. The app gets a token from the server (the JWT keys of secrets.env),
+# the service checks it against the server's public key.
+#
 # nginx (own virtual host, own port) serves the static files and the uploads
 # and hands the rest to gunicorn on 127.0.0.1:8181, one worker with threads:
 # wger's cache lives in the process (no Redis), so a second worker would see
@@ -65,6 +79,7 @@ let
       state = "/var/lib/wger";
       url = "http://${address}:${toString port}";
       gatewayPort = 8182;
+      syncPort = 8183;
       public = cfg.publicUrl != null;
 
       environment = {
@@ -105,6 +120,47 @@ let
 
       python = lib.getExe pkg.python;
 
+      image = {
+        imageName = "journeyapps/powersync-service";
+        imageDigest = "sha256:4c6c2c4312e7339206dfbc5cc385ae2a6e29e2908fa0b2a2d669f07f3c959635";
+        hash = "sha256-tHRXzRPvhhS+OMpXzDVPMhyfg1EbjMYjeniJ5TdFb1c=";
+        finalImageName = "journeyapps/powersync-service";
+        finalImageTag = "1.29.1";
+      };
+
+      # the service's config folder: wger's powersync.yaml without the metrics
+      # port (9090 is not ours on the host network), and the sync rules. Copies,
+      # not links: the container does not see the store behind a symlink
+      syncConfig = pkgs.runCommand "wger-powersync-config" { } ''
+        mkdir $out
+        cp ${./wger-sync-rules.yaml} $out/sync_rules.yaml
+        cp ${powersyncYaml} $out/powersync.yaml
+      '';
+      powersyncYaml = pkgs.writeText "powersync.yaml" ''
+        telemetry:
+          disable_telemetry_sharing: true
+        replication:
+          connections:
+            - type: postgresql
+              uri: !env PS_DATABASE_URI
+              sslmode: disable
+        storage:
+          type: postgresql
+          uri: !env PS_STORAGE_PG_URI
+          sslmode: disable
+        port: !env PS_PORT
+        # wger's workaround for PSYNC_S2305 (large nutrition logs)
+        api:
+          parameters:
+            max_parameter_query_results: 10000
+        sync_rules:
+          path: sync_rules.yaml
+        client_auth:
+          allow_local_jwks: true
+          jwks_uri: !env PS_JWKS_URL
+          audience: ["powersync"]
+      '';
+
       # a virtual host: the static files and uploads from disk, the rest to
       # gunicorn. `host` and `proto` are what Django is told about the request
       site = listenPort: host: proto: extra: {
@@ -117,6 +173,17 @@ let
         extraConfig = extra;
         locations."/static/".alias = "${pkg}/static/";
         locations."/media/".alias = "${state}/media/";
+        # sync streams stay open for hours: no buffering, no short timeouts
+        locations."/ps/" = {
+          proxyPass = "http://127.0.0.1:${toString syncPort}/";
+          proxyWebsockets = true;
+          extraConfig = ''
+            proxy_buffering off;
+            proxy_read_timeout 1d;
+            proxy_send_timeout 1d;
+            add_header X-Accel-Buffering no always;
+          '';
+        };
         locations."/" = {
           proxyPass = "http://127.0.0.1:8181";
           extraConfig = ''
@@ -170,8 +237,83 @@ let
             {
               name = "wger";
               ensureDBOwnership = true;
+              # PowerSync follows the changes of the database as this role
+              ensureClauses.replication = true;
             }
           ];
+          # takes a restart of PostgreSQL to apply
+          settings.wal_level = "logical";
+        };
+
+        # the two passwords of PowerSync (made once) and its role and schema in
+        # the database; every start sets them again, so the file is the truth
+        systemd.services.wger-powersync-setup = {
+          after = [
+            "postgresql.target"
+            "wger-setup.service"
+          ];
+          requires = [
+            "postgresql.target"
+            "wger-setup.service"
+          ];
+          requiredBy = [ "podman-wger-powersync.service" ];
+          before = [ "podman-wger-powersync.service" ];
+          path = [
+            config.services.postgresql.package
+            pkgs.openssl
+            pkgs.util-linux
+            pkgs.gnused
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+          };
+          script = ''
+            env=${state}/powersync.env
+            if [ ! -s $env ]; then
+              umask 077
+              {
+                echo "PS_DATABASE_URI=postgres://wger:$(openssl rand -hex 24)@127.0.0.1:5432/wger"
+                echo "PS_STORAGE_PG_URI=postgres://powersync_storage:$(openssl rand -hex 24)@127.0.0.1:5432/wger"
+              } > $env.new
+              mv $env.new $env
+            fi
+            wger_pw=$(sed -n 's|^PS_DATABASE_URI=postgres://wger:\([0-9a-f]*\)@.*|\1|p' $env)
+            storage_pw=$(sed -n 's|^PS_STORAGE_PG_URI=postgres://powersync_storage:\([0-9a-f]*\)@.*|\1|p' $env)
+            [ -n "$wger_pw" ] && [ -n "$storage_pw" ]
+            runuser -u postgres -- psql -v ON_ERROR_STOP=1 -d wger \
+              -v wger_pw="$wger_pw" -v storage_pw="$storage_pw" <<'SQL'
+            SELECT 'CREATE ROLE powersync_storage LOGIN'
+              WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'powersync_storage') \gexec
+            ALTER ROLE wger PASSWORD :'wger_pw';
+            ALTER ROLE powersync_storage PASSWORD :'storage_pw';
+            CREATE SCHEMA IF NOT EXISTS powersync AUTHORIZATION powersync_storage;
+            GRANT CONNECT ON DATABASE wger TO powersync_storage;
+            SQL
+          '';
+        };
+
+        virtualisation.oci-containers.containers.wger-powersync = {
+          image = "${image.imageName}:${image.finalImageTag}";
+          imageFile = pkgs.dockerTools.pullImage image;
+          cmd = [
+            "start"
+            "-r"
+            "unified"
+          ];
+          volumes = [ "${syncConfig}:/config:ro" ];
+          environmentFiles = [ "${state}/powersync.env" ];
+          environment = {
+            POWERSYNC_CONFIG_PATH = "/config/powersync.yaml";
+            PS_PORT = toString syncPort;
+            PS_JWKS_URL = "http://127.0.0.1:8181/api/v2/powersync-keys";
+          };
+          # the database and the server are on 127.0.0.1
+          extraOptions = [ "--network=host" ];
+        };
+        systemd.services.podman-wger-powersync = {
+          after = [ "wger.service" ];
+          requires = [ "wger.service" ];
         };
 
         # secrets.env is not in the unit: the setup makes it
@@ -320,7 +462,9 @@ in
         name = "wger";
         nodes.machine = {
           imports = [ moduleFor ];
-          virtualisation.memorySize = 3072;
+          virtualisation.memorySize = 4096;
+          # the image of the sync service is 450 MB, unpacked into podman's storage
+          virtualisation.diskSize = 4096;
           virtualisation.cores = 2;
           networking.firewall.enable = false;
           # the host data the real fleet passes in (modules/wireguard.nix)
@@ -340,6 +484,8 @@ in
           environment.systemPackages = [ pkgs.jq ];
         };
         testScript = ''
+          import json
+
           base = "http://192.168.1.1:8180"
           jar = "/tmp/jar"
           # what phoebe sends to port 8182 for a client at 203.0.113.<n>; the
@@ -376,6 +522,23 @@ in
               # closed: a redirect to the features page, the form is not served
               code = machine.succeed(f"curl -s -o /dev/null -w '%{{http_code}}' {base}/en/user/registration").strip()
               assert code == "302", f"registration answered {code}"
+
+          with subtest("the sync service answers at /ps/ and takes the app's token"):
+              machine.wait_for_unit("podman-wger-powersync.service")
+              machine.wait_until_succeeds(f"curl -sf {base}/ps/probes/liveness", timeout=180)
+              assert login("pw-admin") == "302", "admin could not log in"
+              reply = machine.succeed(f"curl -sf -b {jar} {base}/api/v2/powersync-token")
+              info = json.loads(reply)
+              assert info["powersync_url"] == "https://wger.test/ps/", info["powersync_url"]
+              # the service checks the token against the server's key, then
+              # starts a stream: a bad token is a 401, a good one a 200
+              stream = f"curl -s -o /dev/null -m 10 -w '%{{http_code}}' -X POST -H 'Content-Type: application/json' -d '{{\"buckets\":[],\"raw_data\":true}}' {base}/ps/sync/stream"
+              assert machine.succeed(f"{stream} -H 'Authorization: Token bad'").strip() == "401", "a bad token was taken"
+              # a 500 (no sync config yet) while the first snapshot of the
+              # tables is taken; the stream stays open, curl gives up at -m 10
+              machine.wait_until_succeeds(
+                  f"test \"$({stream} -H 'Authorization: Token {info['token']}')\" = 200", timeout=180
+              )
 
           with subtest("through the gateway: https is believed"):
               assert login("pw-admin", pub, via_gateway(1), "https://wger.test") == "302", "no login through the gateway"

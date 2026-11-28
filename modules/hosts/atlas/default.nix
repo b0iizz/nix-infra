@@ -375,6 +375,12 @@
             subdomain = "wger";
             port = 8182;
             maxBodySize = "50M";
+            # the app's sync stream (/ps/) stays open for hours
+            nginx.locationConfig = ''
+              proxy_buffering off;
+              proxy_read_timeout 1d;
+              proxy_send_timeout 1d;
+            '';
           };
           # a regenerated secret changes its ciphertext, which reruns the setup
           systemd.services.wger-setup.restartTriggers = [ config.age.secrets.${secret}.rekeyFile ];
