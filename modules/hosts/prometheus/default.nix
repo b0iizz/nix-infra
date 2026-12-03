@@ -97,6 +97,8 @@ withInputs
               services.hardware.bolt.enable = true;
               # the authorised Thunderbolt devices
               persist.directories = [ "/var/lib/boltd" ];
+              # PlatformIO toolchains and platforms (large downloads)
+              persist.home.directories = [ ".platformio" ];
 
               programs.git.config.user = {
                 name = "Jonathan Grebe";
