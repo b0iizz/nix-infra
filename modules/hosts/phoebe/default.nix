@@ -102,23 +102,6 @@ in
           "net.ipv4.tcp_congestion_control" = "bbr";
         };
 
-        # thebeast reaches atlas through here (role `ingest`): a login that
-        # can forward to atlas's hub address, port 22, and do nothing else
-        users.groups.ingest-jump = { };
-        users.users.ingest-jump = {
-          isSystemUser = true;
-          group = "ingest-jump";
-          shell = "/run/current-system/sw/bin/nologin";
-          openssh.authorizedKeys.keys =
-            let
-              pub = ../atlas/ingest.pub;
-            in
-            lib.optional (builtins.pathExists pub) (
-              ''restrict,port-forwarding,permitopen="${lib.head config.wireguard.resolved.hub.members.atlas.addresses}:22" ''
-              + lib.fileContents pub
-            );
-        };
-
         # The captive portal check of the laptop's browser (firefox wrapper,
         # `captivedetect.canonicalURL`): plain HTTP to an unknown host name,
         # here wg.greb.es, which only the catch-all vhost answers.

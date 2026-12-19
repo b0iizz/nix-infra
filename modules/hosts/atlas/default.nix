@@ -1,9 +1,7 @@
 # Home server (ASUS PRIME N100I-D D4, Intel N100): NAS, web pages, Minecraft
 # servers, Jellyfin and the like. Running: copyparty, a Fabric 26.3
 # Minecraft server with performance mods at mc.greb.es (role `minecraft-server`)
-# and Jellyfin with Quick Sync (role `jellyfin`, not published yet), and
-# Firefly III at flyiii.greb.es with its Data Importer (role `firefly-iii`),
-# and wger (fitness) at wger.greb.es and on the hub tunnel (role `wger`).
+# and Jellyfin with Quick Sync (role `jellyfin`).
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -24,9 +22,6 @@
       "minecraft-server"
       "jellyfin"
       "jellyfin-theme"
-      "ingest"
-      "firefly-iii"
-      "wger"
     ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
@@ -143,15 +138,6 @@
             # gateway's burst of 100, at the same rate of 30 per second
             limit_req zone=public_facing burst=400 nodelay;
           '';
-        };
-
-        # Firefly III at flyiii.greb.es and its Data Importer through the
-        # gateway phoebe (modules/roles/firefly-iii.nix); prometheus resolves
-        # the importer's name to phoebe's hub address
-        firefly-iii = {
-          domain = "flyiii.greb.es";
-          importerDomain = "flyiii-import.greb.es";
-          owner = "joni@greb.es";
         };
 
         # in the page titles instead of the host name
@@ -355,46 +341,6 @@
               }
             ) secrets
           );
-        }
-      )
-
-      # wger, at https://wger.greb.es through the gateway phoebe and at
-      # http://<atlas's hub address>:8180 through the hub tunnel
-      # (modules/roles/wger.nix); the password of its `admin` is generated
-      (
-        { config, ... }:
-        let
-          secret = "wger-${config.host-context.hostName}-admin";
-        in
-        {
-          wger.adminPasswordFile = config.age.secrets.${secret}.path;
-          wger.publicUrl = "https://wger.greb.es";
-          wger.ingredientLanguages = [
-            "de"
-            "en"
-          ];
-          wger.trustedProxies = config.publicProxy.trustedProxies;
-          # port 8182 is the gateway's, open to its tunnel only (modules/roles/wger.nix)
-          publicProxy.expose.wger = {
-            subdomain = "wger";
-            port = 8182;
-            maxBodySize = "50M";
-            # the app's sync stream (/ps/) stays open for hours
-            nginx.locationConfig = ''
-              proxy_buffering off;
-              proxy_read_timeout 1d;
-              proxy_send_timeout 1d;
-            '';
-          };
-          # a regenerated secret changes its ciphertext, which reruns the setup
-          systemd.services.wger-setup.restartTriggers = [ config.age.secrets.${secret}.rekeyFile ];
-          age.secrets.${secret} = {
-            owner = "wger";
-            generator = {
-              script = { pkgs, ... }: "${pkgs.pwgen}/bin/pwgen -s 24 1";
-              tags = [ "password" ];
-            };
-          };
         }
       )
 
