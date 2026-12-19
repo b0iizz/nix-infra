@@ -17,6 +17,10 @@
 # leave it to their terminal.
 #
 # `self.lib.theme.hash colors` prefixes every color with `#`.
+#
+# The new engine (modules.nix) gets the same copy as the option `theme` of
+# every wrapper module, with each leaf a default, so `theme.colors.base05 =
+# "123456"` replaces one color. Both engines read it until REFACTOR.md S10.
 { lib, config, ... }:
 let
   inherit (lib) mkOption types;
@@ -85,4 +89,9 @@ in
   config.flake.lib.theme.hash = lib.mapAttrs (_: c: "#${c}");
 
   config.perSystem.wrapperExtensions = lib.mkOrder 90 [ { passthru.theme = _: config.theme; } ];
+
+  config.flake.modules.wrapper.default = {
+    options.theme = mkOption { type = types.anything; };
+    config.theme = lib.mapAttrsRecursive (_: lib.mkDefault) config.theme;
+  };
 }

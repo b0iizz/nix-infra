@@ -27,6 +27,10 @@
 #       "--config" final.passthru.config.file."config.toml"
 #     ];
 #   })
+#
+# Old engine only. Wrappers of the new one (modules.nix) use nix-wrapper-modules'
+# `constructFiles.<n>` (`.path` inside the module, `.outPath` from outside) and
+# `runtimePkgs` instead.
 { self, lib, ... }:
 let
   w = self.lib.wrappers;

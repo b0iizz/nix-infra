@@ -451,6 +451,26 @@
         "type": "github"
       }
     },
+    "nix-wrapper-modules": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797338853,
+        "narHash": "sha256-jWY3qgeVmPD37M263jTyQ5uQy+YU4+sWy8lB3MHtqfI=",
+        "owner": "nix-community",
+        "repo": "nix-wrapper-modules",
+        "rev": "fc3e6579bb446e6bbdc8f0f11aea149e350fe8f6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "nix-wrapper-modules",
+        "type": "github"
+      }
+    },
     "nixos-anywhere": {
       "inputs": {
         "disko": [
@@ -684,6 +704,7 @@
         "infuse": "infuse",
         "make-shell": "make-shell",
         "nix-minecraft": "nix-minecraft",
+        "nix-wrapper-modules": "nix-wrapper-modules",
         "nixos-anywhere": "nixos-anywhere",
         "nixos-facter": "nixos-facter",
         "nixos-hardware": "nixos-hardware",
