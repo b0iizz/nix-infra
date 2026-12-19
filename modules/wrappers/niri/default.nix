@@ -5,10 +5,12 @@
 #
 #   settings.binds        "Mod+T" -> action, a KDL node: `spawn "foot"`
 #   settings.lockedBinds  likewise, but they also work on the lock screen
-#   settings.startup      shell commands run once when niri starts
-#   settings.launcher     command that toggles the launcher; bound when set
-#   settings.lock         command that locks the screen; bound to Mod+Shift+L when set
+#   settings.outputs      connector (`eDP-1`) -> { scale }; niri guesses the rest
 #   settings.extraConfig  appended verbatim
+#
+# `self.lib.niriSpawn argv` is the action that runs a program.
+# Nothing is started here: the session's programs are systemd user units
+# (`self.lib.sessionService`, modules/desktop/options.nix).
 #
 # The KDL is niri's own, see https://yalter.github.io/niri/Configuration%3A-Introduction.html.
 { self, lib, ... }:
@@ -25,9 +27,7 @@ let
       passthru.settings = {
         binds = _: { };
         lockedBinds = _: { };
-        startup = _: [ ];
-        launcher = _: null;
-        lock = _: null;
+        outputs = _: { };
         extraConfig = _: "";
       };
       # niri starts it itself when it finds it in PATH
@@ -43,11 +43,7 @@ let
           props: key: action:
           "    ${key}${props} { ${action}; }";
         binds =
-          lib.mapAttrsToList (node "") (
-            s.binds
-            // lib.optionalAttrs (s.launcher != null) { "Mod+Space" = spawnSh s.launcher; }
-            // lib.optionalAttrs (s.lock != null) { "Mod+Shift+L" = spawn s.lock; }
-          )
+          lib.mapAttrsToList (node "") s.binds
           ++ lib.mapAttrsToList (node " allow-when-locked=true") s.lockedBinds;
 
         kdl = ''
@@ -86,8 +82,9 @@ let
               }
           }
 
-          ${lib.concatMapStringsSep "\n" (cmd: "spawn-sh-at-startup ${q cmd}") s.startup}
-
+          ${lib.concatStrings (
+            lib.mapAttrsToList (n: o: "output ${q n} { scale ${q o.scale}; }\n") s.outputs
+          )}
           binds {
           ${lib.concatStringsSep "\n" binds}
           }
@@ -142,7 +139,7 @@ let
             "Mod+Home" = "focus-column-first";
             "Mod+End" = "focus-column-last";
 
-            # Mod+Shift+L is the lock
+            # Mod+Shift+L is the lock's, Mod+Space the launcher's (their own modules)
             "Mod+Shift+Left" = "focus-monitor-left";
             "Mod+Shift+H" = "focus-monitor-left";
             "Mod+Shift+Right" = "focus-monitor-right";
@@ -214,41 +211,48 @@ in
       '';
     };
 
-  # The compositor of the `desktop` aspect (modules/desktop/options.nix):
-  # takes what the host's modules registered in `desktop.*` and adds its
-  # workspace widget to the bar.
+  flake.lib.niriSpawn = spawn;
+
+  # The compositor of the `desktop` aspect (modules/desktop/options.nix). Its
+  # options go to the wrapper; features write them directly:
+  #
+  #   niri.binds."Mod+Space" = self.lib.niriSpawn [ "quickshell" ... ];
+  #   niri.outputs.eDP-1.scale = 1.5;   # the greeter takes it too
+  #
+  # The greeter starts `niri-session` of `programs.niri.package`.
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
-    let
-      niri = self.packages.${pkgs.stdenv.hostPlatform.system}.niri.extend {
-        passthru.settings = {
-          startup = old: old ++ config.desktop.startup;
-          launcher = _: config.desktop.launcherCommand;
-          lock = _: config.desktop.lock.command;
-          extraConfig =
-            old:
-            old
-            + lib.concatStrings (
-              lib.mapAttrsToList (n: o: "output ${q n} { scale ${q o.scale}; }\n") config.desktop.outputs
-            );
-        };
-      };
-    in
     {
       key = "modules/wrappers/niri/default.nix";
 
-      programs.niri = {
+      options.niri = {
+        binds = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          description = "Key -> KDL action, over the wrapper's own binds.";
+        };
+        outputs = lib.mkOption {
+          type = lib.types.attrsOf (
+            lib.types.submodule {
+              options.scale = lib.mkOption { type = lib.types.numbers.positive; };
+            }
+          );
+          default = { };
+          example.eDP-1.scale = 1.5;
+        };
+      };
+
+      config.programs.niri = {
         enable = true;
-        package = niri;
+        package = self.packages.${pkgs.stdenv.hostPlatform.system}.niri.extend {
+          passthru.settings = {
+            binds = old: old // config.niri.binds;
+            outputs = _: config.niri.outputs;
+          };
+        };
       };
 
-      desktop.sessions.niri = {
-        name = "niri";
-        exec = [ (lib.getExe' niri "niri-session") ];
-        order = lib.mkDefault 20;
-      };
-
-      desktop.bar.items.NiriWorkspaces = {
+      config.desktop.bar.items.NiriWorkspaces = {
         position = "left";
         order = 10;
         qml = ./Workspaces.qml;

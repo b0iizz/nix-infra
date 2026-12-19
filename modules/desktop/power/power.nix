@@ -3,7 +3,7 @@
 # The actions are `desktop.power.actions` (modules/desktop/options.nix): shut down,
 # reboot and suspend are set here, hibernate once there is a resume device
 # (`boot.resumeDevice`, which the disko layouts set for hibernation swap), and
-# log out once there is a session.
+# log out.
 # Every action is a launcher entry, and the same list is the menu that
 # `quickshell ipc call powermenu toggle` opens and the bar button toggles.
 { self, lib, ... }:
@@ -11,21 +11,12 @@
   flake.modules.nixos.desktop =
     { config, ... }:
     let
-      lock = config.desktop.lock.command;
       # locked first, or the machine wakes up open
-      sleepAfterLock =
-        verb:
-        if lock == null then
-          [
-            "systemctl"
-            verb
-          ]
-        else
-          [
-            "sh"
-            "-c"
-            "${lib.escapeShellArgs lock}; sleep 1; systemctl ${verb}"
-          ];
+      sleepAfterLock = verb: [
+        "sh"
+        "-c"
+        "${lib.escapeShellArgs (self.lib.quickshellIpc "lock" "lock")}; sleep 1; systemctl ${verb}"
+      ];
       actions = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
         lib.attrValues config.desktop.power.actions
       );
@@ -70,19 +61,19 @@
 
       # logind ends the session, but niri runs as a user unit outside it: stop it
       # first through the target it binds to, or the next niri login finds it
-      # still running. If that kills this shell, niri-session ends the session.
-      desktop.power.actions.logout = lib.mkIf (config.desktop.sessions != { }) (
-        lib.mkDefault {
-          name = "Log out";
-          exec = [
-            "sh"
-            "-c"
-            ''systemctl --user stop graphical-session.target; loginctl terminate-session "$XDG_SESSION_ID"''
-          ];
-          order = 40;
-          confirm = true;
-        }
-      );
+      # still running. That stops the shell's unit too, but not this command
+      # (KillMode, modules/wrappers/quickshell); niri-session ends the session
+      # anyway. XDG_SESSION_ID is in the user manager's environment (niri-session).
+      desktop.power.actions.logout = lib.mkDefault {
+        name = "Log out";
+        exec = [
+          "sh"
+          "-c"
+          ''systemctl --user stop graphical-session.target; loginctl terminate-session "$XDG_SESSION_ID"''
+        ];
+        order = 40;
+        confirm = true;
+      };
 
       desktop.launcher.entries =
         lib.mapAttrs' (

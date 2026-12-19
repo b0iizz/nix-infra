@@ -6,10 +6,10 @@
 #   desktop.wallpaper.default     shown when there is nothing to restore
 #   desktop.wallpaper.transition  what awww animates between two wallpapers
 #
-# The daemon is started with the session (`desktop.startup`). awww keeps the
-# last image in its own cache and shows it again when it starts; only when it
-# has nothing to show (first start, or the remembered file is gone) the
-# default is set. The widget is the `WallpaperPicker` overlay: a grid of
+# The daemon is the user unit `awww-daemon`, started with the session. awww
+# keeps the last image in its own cache and shows it again when it starts;
+# only when it has nothing to show (first start, or the remembered file is
+# gone) the unit `wallpaper-default` sets the default. The widget is the `WallpaperPicker` overlay: a grid of
 # thumbnails, a click sets the wallpaper. Open it with
 # `quickshell ipc call wallpaper toggle`, from the "Wallpaper" launcher
 # entry or the bar button.
@@ -154,10 +154,19 @@
           lib.filterAttrs (_: u: u.isNormalUser) config.users.users
         );
 
-        desktop.startup = [
-          (lib.getExe' pkgs.awww "awww-daemon")
-        ]
-        ++ lib.optional (cfg.default != null) (lib.getExe setDefault);
+        systemd.user.services.awww-daemon = self.lib.sessionService (lib.getExe' pkgs.awww "awww-daemon");
+        systemd.user.services.wallpaper-default = lib.mkIf (cfg.default != null) (
+          lib.mkMerge [
+            (self.lib.sessionService (lib.getExe setDefault))
+            # it waits for the daemon itself; a failure would repeat every 5 s
+            {
+              serviceConfig = {
+                Type = "oneshot";
+                Restart = lib.mkForce "no";
+              };
+            }
+          ]
+        );
 
         desktop.overlays.WallpaperPicker.qml = ./WallpaperPicker.qml;
         desktop.data.wallpaper = {

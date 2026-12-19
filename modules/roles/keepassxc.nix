@@ -3,17 +3,17 @@
 # Database Settings > Remote). nixpkgs has 2.7.12, so the role builds the beta
 # from nixpkgs' recipe with Qt 6, which 2.8 needs.
 #
-#   roles = [ "workstation" "keepassxc" ];   # brings the `desktop` aspect (until S5)
+#   roles = [ "workstation" "keepassxc" ];
 #
 # The host's LibreWolf and Firefox get the KeePassXC-Browser extension and its
 # native messaging host (see `browser-extensions` in
 # modules/wrappers/firefox/default.nix); enable "Browser Integration" in the
-# program's settings. The commands you enter run with the system PATH. The databases are ordinary
+# program's settings. The commands you enter run with the session's PATH. The databases are ordinary
 # files wherever you put them; only the program's own settings are kept across
 # reboots. Drop the package override once nixpkgs ships 2.8.
 #
 # It is also the system keyring (Secret Service): the role starts it with the
-# session and keeps gnome-keyring off, also on a host with the bitwarden role.
+# session (the user unit `keepassxc`) and keeps gnome-keyring off, also on a host with the bitwarden role.
 # Enable "Secret Service Integration" in the program's settings and pick the
 # database group it exposes.
 { self, ... }:
@@ -59,14 +59,17 @@
     in
     {
       imports = with self.modules.nixos; [
-        desktop
         persist
         browser-extensions
       ];
 
       environment.systemPackages = [ keepassxc ];
 
-      desktop.startup = [ (lib.getExe keepassxc) ];
+      systemd.user.services.keepassxc = lib.mkMerge [
+        (self.lib.sessionService (lib.getExe keepassxc))
+        # a deploy must not close the open databases
+        { restartIfChanged = false; }
+      ];
       # one owner of org.freedesktop.secrets, also over the bitwarden role
       services.gnome.gnome-keyring.enable = false;
 

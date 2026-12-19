@@ -214,8 +214,8 @@ in
     };
 
   # The shell of the `desktop` aspect (modules/desktop/options.nix): takes what
-  # the host's modules registered in `desktop.*`; niri's part picks the start
-  # command and the launcher key up from there.
+  # the host's modules registered in `desktop.*`, runs as the user unit
+  # `quickshell` and binds the launcher to Mod+Space.
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
@@ -242,8 +242,23 @@ in
       key = "modules/wrappers/quickshell/default.nix";
 
       environment.systemPackages = [ quickshell ];
-      desktop.startup = [ (lib.getExe quickshell) ];
-      desktop.data.terminal = config.desktop.terminal;
-      desktop.launcherCommand = "${lib.getExe quickshell} ipc call launcher toggle";
+
+      systemd.user.services.quickshell = lib.mkMerge [
+        (self.lib.sessionService (lib.getExe quickshell))
+        {
+          # What the launcher starts stays in this unit's cgroup, and a deploy
+          # restarts a changed unit: stop only the shell, not the programs.
+          # It also keeps the "Log out" action running past the target's stop.
+          # ponytail: the programs share the shell's cgroup; start them in
+          # scopes of their own (systemd-run --user --scope) if that matters
+          serviceConfig.KillMode = "process";
+        }
+      ];
+
+      niri.binds."Mod+Space" = self.lib.niriSpawn (self.lib.quickshellIpc "launcher" "toggle");
+
+      # the launcher runs the applications that want a terminal with
+      # `xdg-terminal-exec`; the terminal's role picks the terminal
+      xdg.terminal-exec.enable = true;
     };
 }

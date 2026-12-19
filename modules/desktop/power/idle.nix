@@ -8,7 +8,7 @@
 #   desktop.idle.lock      seconds until the lock screen
 #   desktop.idle.suspend   seconds until suspend, only while on battery (locked
 #                          first, as in the "Suspend" power action)
-{ lib, ... }:
+{ self, lib, ... }:
 {
   flake.modules.nixos.desktop =
     { config, ... }:
@@ -34,7 +34,7 @@
         desktop.overlays.Idle.qml = ./Idle.qml;
         desktop.data.idle = {
           inherit (cfg) dim lock suspend;
-          lockCommand = config.desktop.lock.command;
+          lockCommand = self.lib.quickshellIpc "lock" "lock";
           suspendCommand = config.desktop.power.actions.suspend.exec or null;
         };
 

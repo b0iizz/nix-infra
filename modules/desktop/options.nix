@@ -17,11 +17,15 @@
 #
 # Wi-Fi, Bluetooth and battery parts follow the host's facter report
 # (modules/lib/facter.nix). The tests of this contract are in check.nix.
-# `self.lib.quickshellIpc target function` is the argv of a shell menu's
-# `quickshell ipc call`.
+# niri's part (modules/wrappers/niri) declares `niri.binds` and
+# `niri.outputs`, which the features write to directly.
 #
-#   desktop.outputs.<name>    { scale }  per connector (`eDP-1`), for niri and
-#                             the greeter; niri guesses the others' scale
+#   self.lib.quickshellIpc target function   argv of `quickshell ipc call`, for
+#                             the shell's menus, the lock and the launcher
+#   self.lib.sessionService exec   a systemd user unit started and stopped with
+#                             the graphical session: whatever starts with the
+#                             session is `systemd.user.services.<name> = ...`
+#
 #   desktop.bar.items.<Name>  a QML component for the bar: `position`, `order`
 #                             and `qml` (source text or a path). <Name> is the
 #                             QML type name, so it starts with a capital.
@@ -34,11 +38,6 @@
 #                             register, the launcher finds their entries
 #   desktop.power.actions     { name, exec (argv), order, confirm }  shut down, log out, ...
 #   desktop.data              values for the shell's QML (ShellData.<name>)
-#   desktop.lock.command      argv that locks the screen, if there is a lock screen
-#   desktop.sessions          { name, exec (argv), order }  sessions a greeter offers
-#   desktop.startup         commands the compositor starts with the session
-#   desktop.launcherCommand   command that toggles the launcher, if there is one
-#   desktop.terminal          argv that runs a command in a terminal (alacritty role)
 {
   lib,
   self,
@@ -87,20 +86,25 @@ in
     function
   ];
 
+  # niri-session binds graphical-session.target to niri.service, so these
+  # start once niri is up (with WAYLAND_DISPLAY) and stop on log out.
+  flake.lib.sessionService = exec: {
+    wantedBy = [ "graphical-session.target" ];
+    partOf = [ "graphical-session.target" ];
+    after = [ "graphical-session.target" ];
+    # NixOS's default PATH would replace the session's, and these start
+    # programs by name (REFACTOR.md, S3 Findings)
+    enableDefaultPath = false;
+    serviceConfig = {
+      ExecStart = exec;
+      Restart = "on-failure";
+    };
+  };
+
   flake.modules.nixos.desktop = {
     key = "modules/desktop/options.nix";
 
     options.desktop = {
-      outputs = mkOption {
-        type = types.attrsOf (
-          types.submodule {
-            options.scale = mkOption { type = types.numbers.positive; };
-          }
-        );
-        default = { };
-        example.eDP-1.scale = 1.5;
-      };
-
       bar.items = mkOption {
         type = types.attrsOf (
           types.submodule {
@@ -142,36 +146,6 @@ in
         description = ''
           JSON-able values for the shell's QML, read there as `ShellData.<name>`.
           The way a module hands a setting to a QML file it contributes.
-        '';
-      };
-
-      lock.command = mkOption {
-        type = types.nullOr (types.listOf types.str);
-        default = null;
-        description = "Command that locks the screen, set by the lock screen.";
-      };
-
-      startup = mkOption {
-        type = types.listOf types.str;
-        default = [ ];
-      };
-
-      # graphical sessions to log in to (niri's part fills it); the first by
-      # order is the greeter's default
-      sessions = entries { inherit order; };
-
-      launcherCommand = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-      };
-
-      terminal = mkOption {
-        type = types.nullOr (types.listOf types.str);
-        default = null;
-        description = ''
-          argv that runs the rest of the command line in a terminal, e.g.
-          `[ "alacritty" "-e" ]`; set by the terminal's role. Without it the
-          launcher leaves out the applications that want a terminal.
         '';
       };
     };

@@ -4,19 +4,17 @@
 # the shell. It authenticates through greetd and then runs the session command.
 #
 #   settings.users    names to offer
-#   settings.sessions [ { name, exec } ] to choose from, the first is the default
-#                     (greetd runs the argv as the user)
+#   settings.session  argv greetd runs as the user once they are in
 #   settings.fingerprint  mention the reader in the hint (fprintd is on)
 #   settings.wallpaper    `{ saved, default }`: behind the form the chosen
 #                         user's current image, `<saved>/<user>`, or `default`
 #                         (modules/desktop/wallpaper/wallpaper.nix); null for none
 #
 # The aspect `greeter` fills these from the host: its normal users and
-# `desktop.sessions`, which niri's part of `desktop` fills. As it is the wrapped
-# compositor's own start command, logging in starts it with its config, no
-# session file involved.
+# `niri-session` of the wrapped niri (`programs.niri.package`), so logging in
+# starts niri with its config, no session file involved.
 #
-# cage takes no scale, so the role sets `desktop.outputs` through wlr-randr
+# cage takes no scale, so the role sets `niri.outputs` through wlr-randr
 # before the greeter starts, for the same size as in the session.
 #
 # The screen is the lock screen's: AuthView and AuthForm are the same files
@@ -31,7 +29,7 @@ let
     {
       passthru.settings = {
         users = _: [ ];
-        sessions = _: [ ];
+        session = _: [ ];
         fingerprint = _: false;
         wallpaper = _: null;
       };
@@ -70,7 +68,7 @@ let
             qml.singleton (
               lib.concatStringsSep "\n" [
                 (qml.property "var" "users" (builtins.toJSON s.users))
-                (qml.property "var" "sessions" (builtins.toJSON s.sessions))
+                (qml.property "var" "session" (builtins.toJSON s.session))
                 (qml.property "bool" "fingerprint" (lib.boolToString s.fingerprint))
                 (qml.property "var" "wallpaper" (builtins.toJSON s.wallpaper))
               ]
@@ -104,13 +102,7 @@ in
       greeter = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell-greeter.extend {
         passthru.settings = {
           users = _: lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
-          sessions =
-            _:
-            map (s: { inherit (s) name exec; }) (
-              lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
-                lib.attrValues config.desktop.sessions
-              )
-            );
+          session = _: [ (lib.getExe' config.programs.niri.package "niri-session") ];
           fingerprint = _: config.services.fprintd.enable;
           wallpaper = _: { inherit (config.desktop.data.wallpaper) saved default; };
         };
@@ -125,7 +117,7 @@ in
             lib.concatStrings (
               lib.mapAttrsToList (
                 n: o: "wlr-randr --output ${lib.escapeShellArg n} --scale ${builtins.toJSON o.scale} || true\n"
-              ) config.desktop.outputs
+              ) config.niri.outputs
             )
           }exec "$@"
         '';
@@ -152,7 +144,7 @@ in
           user = "greeter";
           # -d: no title bar; cage asks clients to draw their own otherwise
           command = "${lib.getExe cage} -d -s -- ${
-            lib.optionalString (config.desktop.outputs != { }) "${lib.getExe scale} "
+            lib.optionalString (config.niri.outputs != { }) "${lib.getExe scale} "
           }${lib.getExe greeter}";
         };
       };

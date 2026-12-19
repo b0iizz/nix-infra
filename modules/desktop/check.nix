@@ -62,7 +62,7 @@
         "desktop"
         "fingerprint"
       ];
-      scaledGreeter = hostWith { desktop.outputs.eDP-1.scale = 1.5; } [
+      scaledGreeter = hostWith { niri.outputs.eDP-1.scale = 1.5; } [
         "desktop"
         "greeter"
       ];
@@ -84,6 +84,16 @@
         in
         lib.hasInfix "pam_fprintd" text && at "pam_unix" < at "pam_fprintd";
       niri = c: c.programs.niri.package.passthru.settings;
+      # what `full` starts with the session, as user units
+      sessionUnits = [
+        "awww-daemon"
+        "lock-before-sleep"
+        "quickshell"
+        "udiskie"
+        "wallpaper-default"
+      ];
+      unit = c: name: c.systemd.user.services.${name};
+      execStart = c: name: (unit c name).serviceConfig.ExecStart;
       quickshellPackage =
         c:
         lib.findFirst (
@@ -93,8 +103,7 @@
       overlays = c: lib.attrNames (quickshell c).overlays;
 
       tests = {
-        # the log out action comes with niri's session, the workspaces with
-        # niri, the rest from the shell's own parts
+        # the workspaces come with niri, the rest from the shell's own parts
         testShellAlone = {
           expr = {
             entries = lib.attrNames (quickshell shell).launcherEntries;
@@ -163,11 +172,11 @@
             ];
           };
         };
-        # `desktop` is imported by the host, `greeter`, `drives` and
-        # `alacritty`: every part has a `key`, or its lists would double
+        # `desktop` is imported by the host, `greeter` and `drives`: every
+        # part has a `key`, or its lists would double
         testImportedTwice = {
           expr = lib.all (l: l == lib.unique l) [
-            full.desktop.startup
+            (unit full "quickshell").wantedBy
             full.systemd.user.tmpfiles.rules
             full.persist.home.directories
           ];
@@ -306,18 +315,18 @@
               libnotifyLaptop = 1;
             };
           };
-        # the launcher runs terminal applications in the terminal's role, and hides them without one
+        # the launcher runs terminal applications with xdg-terminal-exec,
+        # which the terminal's role points at itself
         testTerminal = {
           expr = {
-            alacritty = map (a: baseNameOf a) (quickshell full).data.terminal;
-            none = (quickshell shell).data.terminal;
+            shell = shell.xdg.terminal-exec.enable;
+            alacritty = full.xdg.terminal-exec.settings.default;
+            data = (quickshell full).data ? terminal;
           };
           expected = {
-            alacritty = [
-              "alacritty"
-              "-e"
-            ];
-            none = null;
+            shell = true;
+            alacritty = [ "Alacritty.desktop" ];
+            data = false;
           };
         };
         # Hibernate is offered where there is a resume device, and locks first
@@ -352,17 +361,52 @@
               ];
             };
           };
-        testNiriStartup = {
+        # what starts with the session is a user unit bound to the graphical
+        # session that keeps its PATH; niri starts nothing itself
+        testSessionUnits = {
           expr = {
-            launcher = (niri shell).launcher != null;
-            startup = lib.length (niri shell).startup;
+            bound = lib.filter (
+              n:
+              let
+                u = unit full n;
+              in
+              !(
+                lib.elem "graphical-session.target" u.wantedBy
+                && lib.elem "graphical-session.target" u.partOf
+                && !u.enableDefaultPath
+              )
+            ) sessionUnits;
+            # programs the launcher started survive a restart of the shell
+            killMode = (unit full "quickshell").serviceConfig.KillMode;
+            keepassxcStays = !(unit (host [ "keepassxc" ]) "keepassxc").restartIfChanged;
+            binds = lib.filter (b: !((niri shell).binds ? ${b})) [
+              "Mod+Space"
+              "Mod+Shift+L"
+            ];
+            launcher = (niri shell).binds."Mod+Space";
+            noStartup = (niri shell) ? startup;
           };
           expected = {
-            launcher = true;
-            # the shell, the wallpaper daemon, the default wallpaper and the
-            # lock before sleep
-            startup = 4;
+            bound = [ ];
+            killMode = "process";
+            keepassxcStays = true;
+            binds = [ ];
+            launcher = ''spawn "quickshell" "ipc" "call" "launcher" "toggle"'';
+            noStartup = false;
           };
+        };
+        # keepassxc and bitwarden no longer bring the desktop
+        testNoDesktop = {
+          expr = map (r: (host [ r ]).programs.niri.enable) [
+            "keepassxc"
+            "bitwarden"
+            "alacritty"
+          ];
+          expected = [
+            false
+            false
+            false
+          ];
         };
         testFingerprint = {
           expr = {
@@ -441,7 +485,7 @@
               unlocks = lib.hasInfix "pam_gnome_keyring" (pam bitwarden "quickshell-greeter-auth").text;
               startsDaemon = lib.hasInfix "auto_start" (pam bitwarden "login").text;
               keepassxcKeyring = keepassxc.services.gnome.gnome-keyring.enable;
-              keepassxcStarts = lib.any (lib.hasInfix "keepassxc") keepassxc.desktop.startup;
+              keepassxcStarts = lib.hasInfix "keepassxc" (execStart keepassxc "keepassxc");
               # with both roles KeePassXC is the keyring
               both =
                 (host [
@@ -465,7 +509,7 @@
             item = (quickshell withDrives).barItems ? Drives;
             overlay = (quickshell withDrives).overlays ? DrivesMenu;
             entry = (quickshell withDrives).launcherEntries ? drives-menu;
-            udiskie = lib.any (lib.hasInfix "udiskie") withDrives.desktop.startup;
+            udiskie = lib.hasInfix "udiskie" (execStart withDrives "udiskie");
             udisks = withDrives.services.udisks2.enable;
           };
           expected = {
@@ -476,12 +520,10 @@
             udisks = true;
           };
         };
-        # an output's scale reaches niri
+        # an output's scale reaches niri (and its config.kdl, in the script)
         testOutputs = {
-          expr =
-            lib.hasInfix ''output "eDP-1" { scale 1.5; }''
-              (niri (hostWith { desktop.outputs.eDP-1.scale = 1.5; } [ "desktop" ])).extraConfig;
-          expected = true;
+          expr = (niri scaledGreeter).outputs;
+          expected.eDP-1.scale = 1.5;
         };
         # the copy of the current wallpaper: the user may write it, the login screen read it
         testWallpaperCopy = {
@@ -530,9 +572,7 @@
             grep -q 'cp -- "$1" "/var/lib/wallpaper/' ${full.desktop.data.wallpaper.set}
 
             # every sleep locks first, the lid's too
-            grep -q "before-sleep 'quickshell ipc call lock lock; sleep 1'" ${
-              lib.findFirst (lib.hasInfix "lock-before-sleep") "" full.desktop.startup
-            }
+            grep -q "before-sleep 'quickshell ipc call lock lock; sleep 1'" ${execStart full "lock-before-sleep"}
 
             # the drives widget and its menu are in the tree
             dtree=${(quickshellPackage withDrives).passthru.config.dir}
@@ -541,9 +581,10 @@
             test -e $dtree/DriveList.qml
             grep -q 'DriveList' $dtree/qmldir
 
-            # everything the desktop starts with the session exists
-            # ponytail: udiskie's entry has arguments, so it is left out; S5 makes them units
-            ${lib.concatMapStringsSep "\n" (c: "test -x ${c}") shell.desktop.startup}
+            # every program started with the session exists
+            ${lib.concatMapStringsSep "\n" (
+              n: "test -x ${lib.head (lib.splitString " " (execStart full n))}"
+            ) sessionUnits}
 
             # the picker offers the fetched collection, and the default is in it
             grep -qF '${full.desktop.wallpaper.directory}' $tree/ShellData.qml
@@ -558,7 +599,7 @@
             greeter=${lib.last (lib.splitString " " withGreeter.services.greetd.settings.default_session.command)}
             gtree=$(grep -o "path /nix/store/[^ ']*" $greeter | head -1 | cut -d' ' -f2)
             grep -q '"joni"' $gtree/GreeterData.qml
-            grep -q 'bin/niri-session' $gtree/GreeterData.qml
+            grep -qF '["${lib.getExe' withGreeter.programs.niri.package "niri-session"}"]' $gtree/GreeterData.qml
             grep -q '"saved":"/var/lib/wallpaper"' $gtree/GreeterData.qml
             # the session of the niri wrapper finds its config
             grep -q 'NIRI_CONFIG' ${lib.getExe' full.programs.niri.package "niri-session"}
@@ -568,6 +609,10 @@
             grep -qx 'wlr-randr --output eDP-1 --scale 1.5 || true' $5
             grep -qx 'exec "$@"' $5
             test -x "$6"
+            # and niri gets the same
+            grep -qxF 'output "eDP-1" { scale 1.5; }' ${
+              scaledGreeter.programs.niri.package.passthru.config.file."config.kdl"
+            }
 
             # the lock screen and the login screen are the same files
             cmp $tree/AuthView.qml $gtree/AuthView.qml

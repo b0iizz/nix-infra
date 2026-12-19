@@ -19,8 +19,7 @@
 
       services.udisks2.enable = true;
 
-      # the compositors start `desktop.startup` with the session
-      desktop.startup = [ "${lib.getExe pkgs.udiskie} --automount --notify --no-tray" ];
+      systemd.user.services.udiskie = self.lib.sessionService "${lib.getExe pkgs.udiskie} --automount --notify --no-tray";
 
       desktop.bar.items.Drives = {
         position = "right";

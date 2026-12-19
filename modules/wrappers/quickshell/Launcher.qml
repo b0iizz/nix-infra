@@ -4,8 +4,8 @@
 // It offers every desktop entry on the system (XDG_DATA_DIRS), so programs
 // need not register anything, plus `desktop.launcher.entries` for what has no
 // .desktop file (the power actions, for one). Entries that want a terminal
-// are started in `desktop.terminal` (Quickshell doesn't start one for them)
-// and are left out when there is none.
+// are started with `xdg-terminal-exec` (Quickshell doesn't start one for
+// them), which runs the terminal the terminal's role sets.
 //
 // Typing a formula (`2 * (3 + 4)`, `sqrt(2) ^ 10`) adds its result on top;
 // Enter copies it.
@@ -114,12 +114,11 @@ Scope {
     }
 
     function entries() {
-        const terminal = ShellData.terminal;
-        const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay && (terminal || !e.runInTerminal)).map(e => ({
+        const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({
                     name: e.name,
                     search: [e.name, e.genericName, ...e.keywords].join(" ").toLowerCase(),
                     run: () => e.runInTerminal ? Quickshell.execDetached({
-                            command: [...terminal, ...e.command],
+                            command: ["xdg-terminal-exec", ...e.command],
                             workingDirectory: e.workingDirectory
                         }) : e.execute()
                 }));

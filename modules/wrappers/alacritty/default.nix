@@ -80,20 +80,17 @@ in
       wrappers.alacritty = w.program (program pkgs);
     };
 
-  # Opt-in per host (`roles = [ "alacritty" ]`), not part of `base`; brings the `desktop` aspect (until S5).
+  # Opt-in per host (`roles = [ "alacritty" ]`), not part of `base`. It is the
+  # default terminal of `xdg-terminal-exec`, which the launcher runs the
+  # applications that want a terminal with.
   flake.modules.nixos.alacritty =
     { pkgs, ... }:
-    let
-      alacritty = self.packages.${pkgs.stdenv.hostPlatform.system}.alacritty;
-    in
     {
-      imports = [ self.modules.nixos.desktop ];
-
-      environment.systemPackages = [ alacritty ];
-      # what the launcher runs the applications that want a terminal in
-      desktop.terminal = lib.mkDefault [
-        (lib.getExe alacritty)
-        "-e"
-      ];
+      environment.systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.alacritty ];
+      xdg.terminal-exec = {
+        enable = true;
+        # the package's desktop file; its `Exec=alacritty` finds the wrapper in PATH
+        settings.default = lib.mkDefault [ "Alacritty.desktop" ];
+      };
     };
 }
