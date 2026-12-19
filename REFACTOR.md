@@ -162,8 +162,8 @@ What sessions learned that changes later sessions. Newest at the bottom.
 
 ## Log
 
-| Session     | Date       | Result                                                                                                                                     | Not done / risks                                                           |
-| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
-| S0 plan     | 2026-12-19 | this file                                                                                                                                  | —                                                                          |
-| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source                                              | not deployed (nothing changes but `/run/current-flake`)                    |
-| S2 removals | 2026-12-19 | hyprland, sway, swaybg and `desktop.workspaces` gone; flake check, desktop-roles, browser-extensions, niri-config green; prometheus builds | not deployed: the user logs in, opens the wallpaper picker, closes the lid |
+| Session     | Date       | Result                                                                                                                                     | Not done / risks                                                                          |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| S0 plan     | 2026-12-19 | this file                                                                                                                                  | —                                                                                         |
+| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source                                              | not deployed (nothing changes but `/run/current-flake`)                                   |
+| S2 removals | 2026-12-19 | hyprland, sway, swaybg and `desktop.workspaces` gone; flake check, desktop-roles, browser-extensions, niri-config green; prometheus builds | deployed to prometheus; login, wallpaper picker and lock on lid close checked by the user |
