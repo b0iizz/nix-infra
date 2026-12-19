@@ -384,7 +384,7 @@ in
   #   browser.nativeMessagingHosts = [ pkg ];   programs the extensions talk to
   #
   # ponytail: the add-ons are fetched by the browser from AMO, signed, but not
-  # pinned by hash like `settings.extensions`; Firefox refuses those.
+  # pinned by hash like the wrapper's `extensions`; Firefox refuses those.
   flake.modules.nixos.browser-extensions = {
     key = "modules/wrappers/firefox/default.nix#browser-extensions";
 
