@@ -1,61 +1,190 @@
-# Neovim, wrapped: `nvim -u <init.lua>`, with every plugin from the Nix store
-# and loaded, at startup or lazily, by lz.n (github:nvim-neorocks/lz.n).
-# ~/.config/nvim is not read.
+# Neovim, wrapped with upstream's neovim module (`wlib.wrapperModules.neovim`,
+# modules/wrappers/modules.nix), every plugin from the Nix store and loaded,
+# at startup or lazily, by lz.n (github:nvim-neorocks/lz.n). ~/.config/nvim is
+# not read. Installed by the `programming` role through `.install`.
 #
-#   settings.init      Lua run first, before any plugin: options, leader keys
-#   settings.plugins   name -> null (no plugin) | {
-#                        package   a vimPlugins derivation
-#                        config    Lua run once the plugin is loaded (optional)
-#                        ...       any other lz.n spec field, as Nix data:
-#                                  event, cmd, ft, keys, colorscheme, lazy,
-#                                  priority, before, ... A trigger makes the
-#                                  plugin lazy; without one it loads at startup.
-#                                  `keys` is a list of lhs strings or of
-#                                  { lhs; rhs; mode; desc; ... }.
-#                                  Lua functions: lib.generators.mkLuaInline.
-#                      }
+#   init      Lua run first, before any plugin: options, leader keys
+#             (lines, in definition order; use lib.mkBefore/mkAfter to order)
+#   plugins   name -> null (no plugin) | {
+#               package   a vimPlugins derivation
+#               config    Lua run once the plugin is loaded (optional)
+#               ...       any other lz.n spec field, as Nix data: event, cmd,
+#                         ft, keys, colorscheme, lazy, priority, before, ...
+#                         A trigger makes the plugin lazy; without one it
+#                         loads at startup. `keys` is a list of lhs strings or
+#                         of { lhs; rhs; mode; desc; ... }. Lua functions:
+#                         lib.generators.mkLuaInline.
+#             }
 #
-#   passthru.settings.plugins.telescope = _: {
-#     package = pkgs.vimPlugins.telescope-nvim;
-#     cmd = "Telescope";
-#     keys = [ { lhs = "<leader>ff"; rhs = "<cmd>Telescope find_files<cr>"; } ];
-#     config = ''require("telescope").setup({})'';
+#   flake.wrappers.neovim = { pkgs, ... }: {
+#     plugins.telescope = {
+#       package = pkgs.vimPlugins.telescope-nvim;
+#       cmd = "Telescope";
+#       keys = [ { lhs = "<leader>ff"; rhs = "<cmd>Telescope find_files<cr>"; } ];
+#       config = ''require("telescope").setup({})'';
+#     };
 #   };
 #
-#   settings.lsp       server -> null (off) | {
-#                        package   the server, appended to PATH, so a project
-#                                  shell's own server wins (optional: without
-#                                  it the server must come from PATH)
-#                        ...       vim.lsp.Config fields (cmd, filetypes,
-#                                  settings, ...), merged over nvim-lspconfig's
-#                                  lsp/<server>.lua, so the name is lspconfig's
-#                      }
+#   lsp       server -> null (off) | {
+#               package   the server, appended to PATH, so a project shell's
+#                         own server wins (optional: without it the server
+#                         must come from PATH)
+#               ...       vim.lsp.Config fields (cmd, filetypes, settings, ...),
+#                         merged over nvim-lspconfig's lsp/<server>.lua, so the
+#                         name is lspconfig's
+#             }
+#
+# Upstream's module does the plumbing: the pack directory, the plugins' Lua
+# modules (telescope's plenary) and `runtimeDeps` (on PATH, appended), and
+# runs `init` as the `init.lua` of a config directory in the store
+# (`INIT_MAIN`, before any spec). Every plugin is an upstream spec with
+# `lazy = true`, so it sits in `opt/` and lz.n decides: one spec, `lz-n`,
+# loads at startup and its config hands lz.n all plugins at once (so
+# `priority` orders the eager ones), then configures the servers.
 #
 # Every server is enabled; one whose command isn't on PATH stays off (noted in
 # :LspLog). The servers this repo edits are configured in languages.nix.
-# Completion is blink.cmp (`settings.plugins.blink-cmp`): servers, paths,
-# buffer words and friendly-snippets' snippets, with its default keymap
-# (CTRL-Y accepts). LSP keymaps and diagnostics are Neovim's defaults
-# (:help lsp-defaults).
+# Completion is blink.cmp (`plugins.blink-cmp`): servers, paths, buffer words
+# and friendly-snippets' snippets, with its default keymap (CTRL-Y accepts).
+# LSP keymaps and diagnostics are Neovim's defaults (:help lsp-defaults).
 #
-# The colors come from `passthru.theme` (theme.nix) through base16-nvim, as
-# `settings.plugins.base16-nvim`. Groups drawn in base00 get no background, so
-# the terminal's (and its opacity) shows through.
+# The colors come from `theme` (theme.nix) through base16-nvim, as
+# `plugins.base16-nvim`. Groups drawn in base00 get no background, so the
+# terminal's (and its opacity) shows through.
 #
 # ponytail: lz.n has no `dependencies`. A plugin's own dependencies (vim
-# plugins, Lua modules like telescope's plenary) are always there from startup,
-# so don't give them a lazy spec too.
+# plugins, Lua modules like telescope's plenary) are always there from startup
+# (upstream's `pluginDeps = "startup"`), so don't give them a lazy spec too.
 { self, lib, ... }:
 let
-  w = self.lib.wrappers;
-  inherit (lib.generators) toLua mkLuaInline;
-
-  program = pkgs: [
-    (w.withPackage pkgs.neovim-unwrapped)
+  inherit (lib.generators) mkLuaInline;
+  inherit (lib) types mkOption;
+in
+{
+  flake.wrappers.neovim =
     {
-      passthru.settings = {
-        init = _: "";
-        plugins = _: {
+      config,
+      wlib,
+      pkgs,
+      ...
+    }:
+    let
+      t = config.theme;
+      c = self.lib.theme.hash t.colors;
+      plugins = lib.filterAttrs (_: p: p != null) config.plugins;
+      servers = lib.filterAttrs (_: v: v != null) config.lsp;
+      serverPackages = lib.filter (p: p != null) (map (v: v.package) (lib.attrValues servers));
+      # the plugin's directory in opt/, which lz.n `packadd`s
+      dirName = p: lib.getName p.package;
+      lzSpecs = lib.mapAttrs' (
+        _: p:
+        lib.nameValuePair (dirName p) (
+          removeAttrs p [
+            "package"
+            "config"
+          ]
+          // lib.optionalAttrs (p.config != "") {
+            after = mkLuaInline "function()\n${p.config}\nend";
+          }
+        )
+      ) plugins;
+    in
+    {
+      imports = [
+        wlib.wrapperModules.neovim
+        self.modules.wrapper.default
+      ];
+
+      options = {
+        init = mkOption {
+          type = types.lines;
+          default = "";
+        };
+        plugins = mkOption {
+          type = types.attrsOf (
+            types.nullOr (
+              types.submodule {
+                freeformType = types.attrsOf types.anything;
+                options.package = mkOption { type = types.package; };
+                options.config = mkOption {
+                  type = types.lines;
+                  default = "";
+                };
+              }
+            )
+          );
+          default = { };
+        };
+        # free-form: the vim.lsp.Config fields, as Nix data
+        lsp = mkOption {
+          type = types.attrsOf (
+            types.nullOr (
+              types.submodule {
+                freeformType = types.attrsOf types.anything;
+                options.package = mkOption {
+                  type = types.nullOr types.package;
+                  default = null;
+                };
+              }
+            )
+          );
+          default = { };
+        };
+      };
+
+      config = {
+        settings.config_directory = pkgs.writeTextDir "init.lua" config.init;
+        # upstream's default; no plugin here is a remote plugin, and each host
+        # brings its interpreter (Python, Node, Ruby) into the closure
+        hosts = lib.genAttrs [ "python3" "node" "ruby" ] (_: {
+          nvim-host.enable = false;
+        });
+
+        specs = {
+          lz-n = {
+            data = pkgs.vimPlugins.lz-n;
+            info = {
+              plugins = lzSpecs;
+              servers = lib.mapAttrs (_: v: removeAttrs v [ "package" ]) servers;
+            };
+            config = ''
+              local info = ...
+              -- lz.n reads the plugin name, and a key's lhs and rhs, by
+              -- position, which Nix data can't express
+              for name, spec in pairs(info.plugins) do
+                spec[1] = name
+                for _, key in ipairs(spec.keys or {}) do
+                  if type(key) == "table" then
+                    key[1], key[2], key.lhs, key.rhs = key.lhs, key.rhs, nil, nil
+                  end
+                end
+              end
+              require("lz.n").load(vim.tbl_values(info.plugins))
+
+              -- after the plugins: a server's config is resolved from the
+              -- runtimepath, where nvim-lspconfig must be by then
+              for name, server in pairs(info.servers) do
+                vim.lsp.config(name, server)
+                vim.lsp.enable(name)
+              end
+            '';
+          };
+        }
+        // lib.mapAttrs (_: p: {
+          data = p.package;
+          pname = dirName p;
+          lazy = true;
+        }) plugins;
+
+        suffixVar = lib.optional (serverPackages != [ ]) [
+          "PATH"
+          ":"
+          (lib.makeBinPath serverPackages)
+        ];
+
+        persist.directories = [ ".local/state/nvim" ];
+
+        plugins = {
           # the servers' default configs (lsp/*.lua)
           nvim-lspconfig.package = pkgs.vimPlugins.nvim-lspconfig;
           # eager: it gives every server its capabilities when it loads
@@ -71,114 +200,29 @@ let
           };
           # found on the runtimepath by blink's snippet source
           friendly-snippets.package = pkgs.vimPlugins.friendly-snippets;
+          base16-nvim = {
+            package = pkgs.vimPlugins.base16-nvim;
+            lazy = false;
+            priority = 1000;
+            config = ''
+              require("base16-colorscheme").setup(${lib.generators.toLua { } c})
+              vim.o.background = ${lib.generators.toLua { } t.polarity}
+              for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do
+                if hl.bg == ${toString (lib.fromHexString t.colors.base00)} then
+                  hl.bg = nil
+                  hl.ctermbg = nil
+                  vim.api.nvim_set_hl(0, name, hl)
+                end
+              end
+            '';
+          };
         };
-        lsp = _: { };
       };
-      passthru.persist.directories = old: old ++ [ ".local/state/nvim" ];
-      passthru.wrapper.exes = _: [ "nvim" ];
-    }
-    (
-      final:
-      let
-        t = final.passthru.theme;
-        c = self.lib.theme.hash t.colors;
-      in
-      {
-        passthru.settings.plugins.base16-nvim = _: {
-          package = pkgs.vimPlugins.base16-nvim;
-          lazy = false;
-          priority = 1000;
-          config = ''
-            require("base16-colorscheme").setup(${toLua { } c})
-            vim.o.background = ${toLua { } t.polarity}
-            for name, hl in pairs(vim.api.nvim_get_hl(0, {})) do
-              if hl.bg == ${toString (lib.fromHexString t.colors.base00)} then
-                hl.bg = nil
-                hl.ctermbg = nil
-                vim.api.nvim_set_hl(0, name, hl)
-              end
-            end
-          '';
-        };
-      }
-    )
-    (
-      final:
-      let
-        s = final.passthru.settings;
-        plugins = lib.filterAttrs (_: p: p != null) s.plugins;
+    };
 
-        # a plugin's directory in the pack, which lz.n `packadd`s
-        dirName = p: lib.getName p.package;
-        packages = [ pkgs.vimPlugins.lz-n ] ++ map (p: p.package) (lib.attrValues plugins);
-        pack = pkgs.vimUtils.packDir { wrapper.opt = packages; };
-        # what nixpkgs' own wrapper adds for plugins built as Lua rocks
-        # (telescope's plenary) and for programs plugins run
-        lua = pkgs.neovim-unwrapped.lua;
-        luaEnv = lua.withPackages (_: lib.concatMap (p: p.requiredLuaModules or [ ]) packages);
-        runtimeDeps = lib.concatMap (p: p.runtimeDeps or [ ]) packages;
-
-        servers = lib.filterAttrs (_: v: v != null) s.lsp;
-        serverPackages = lib.filter (p: p != null) (map (v: v.package or null) (lib.attrValues servers));
-        specs = lib.mapAttrs' (
-          _: p:
-          lib.nameValuePair (dirName p) (
-            removeAttrs p [
-              "package"
-              "config"
-            ]
-            // lib.optionalAttrs ((p.config or "") != "") {
-              after = mkLuaInline "function()\n${p.config}\nend";
-            }
-          )
-        ) plugins;
-      in
-      {
-        passthru.files."init.lua" = _: ''
-          package.path = ${toLua { } (lua.pkgs.getLuaPath luaEnv)} .. ";" .. package.path
-          package.cpath = ${toLua { } (lua.pkgs.getLuaCPath luaEnv)} .. ";" .. package.cpath
-          vim.opt.packpath:prepend(${toLua { } "${pack}"})
-          vim.cmd.packadd("lz.n")
-
-          ${s.init}
-
-          -- lz.n reads the plugin name, and a key's lhs and rhs, by position,
-          -- which Nix data can't express
-          local specs = ${toLua { } specs}
-          for name, spec in pairs(specs) do
-            spec[1] = name
-            for _, key in ipairs(spec.keys or {}) do
-              if type(key) == "table" then
-                key[1], key[2], key.lhs, key.rhs = key.lhs, key.rhs, nil, nil
-              end
-            end
-          end
-          require("lz.n").load(vim.tbl_values(specs))
-
-          -- after the plugins: a server's config is resolved from the
-          -- runtimepath, where nvim-lspconfig must be by then
-          for name, config in pairs(${
-            toLua { } (lib.mapAttrs (_: v: removeAttrs v [ "package" ]) servers)
-          }) do
-            vim.lsp.config(name, config)
-            vim.lsp.enable(name)
-          end
-        '';
-
-        passthru.wrapper.flags.__append = [ "-u ${final.passthru.config.file."init.lua"}" ];
-        passthru.wrapper.suffix = lib.optionalAttrs (runtimeDeps ++ serverPackages != [ ]) {
-          PATH = _: [ (lib.makeBinPath (runtimeDeps ++ serverPackages)) ];
-        };
-      }
-    )
-  ];
-in
-{
   perSystem =
     { pkgs, config, ... }:
     {
-      legacyWrappers.neovim = w.program (program pkgs);
-
       # A lazy plugin loads on its trigger, an eager one's config can require
       # its dependencies, the theme colors reach the highlight groups, the
       # servers of languages.nix attach, and blink offers nix snippets.
@@ -195,17 +239,17 @@ in
                 vim.api.nvim_create_user_command("Probe", function() end, { force = true })
               '';
             };
-          nvim = config.packages.neovim.extend {
-            passthru.theme.colors.base05 = _: "123456";
+          nvim = config.packages.neovim.wrap {
+            theme.colors.base05 = "123456";
             # the flake's options can't be evaluated in the sandbox
-            passthru.settings.lsp.nixd.settings.nixd.options = _: { };
-            passthru.settings.plugins = {
-              probe = _: {
+            lsp.nixd.settings.nixd.options = lib.mkForce { };
+            plugins = {
+              probe = {
                 package = probe "probe";
                 cmd = "Probe";
                 config = "vim.g.probe_after = true";
               };
-              keyprobe = _: {
+              keyprobe = {
                 package = probe "keyprobe";
                 keys = [
                   {
@@ -215,7 +259,7 @@ in
                   }
                 ];
               };
-              telescope = _: {
+              telescope = {
                 package = pkgs.vimPlugins.telescope-nvim;
                 config = ''
                   require("plenary.path")

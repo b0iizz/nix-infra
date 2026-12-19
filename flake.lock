@@ -373,23 +373,6 @@
         "type": "github"
       }
     },
-    "infuse": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1792963579,
-        "narHash": "sha256-xc3fDMajMbQUHj3Jm26SB8UhjEYx2bpHNu2DsGw5Lj8=",
-        "ref": "trunk",
-        "rev": "fb79a7663a229c41400256359882261fc23f001a",
-        "revCount": 59,
-        "type": "git",
-        "url": "https://codeberg.org/amjoseph/infuse.nix"
-      },
-      "original": {
-        "ref": "trunk",
-        "type": "git",
-        "url": "https://codeberg.org/amjoseph/infuse.nix"
-      }
-    },
     "make-shell": {
       "inputs": {
         "flake-compat": "flake-compat_3"
@@ -701,7 +684,6 @@
         "flake-file": "flake-file",
         "flake-parts": "flake-parts_2",
         "import-tree": "import-tree",
-        "infuse": "infuse",
         "make-shell": "make-shell",
         "nix-minecraft": "nix-minecraft",
         "nix-wrapper-modules": "nix-wrapper-modules",

@@ -10,7 +10,7 @@
 #   marksman   Markdown: completion and go-to for links and headings,
 #              references, rename, broken-link diagnostics
 #
-# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
+# Extends `flake.wrappers.neovim` (default.nix).
 { lib, ... }:
 let
   inherit (lib.generators) mkLuaInline;
@@ -22,49 +22,45 @@ in
   # declarations, for nixd
   debug = true;
 
-  perSystem =
+  flake.wrappers.neovim =
     { pkgs, ... }:
     {
-      legacyWrappers.neovim = lib.mkAfter [
-        {
-          passthru.settings.lsp = {
-            nixd = _: {
-              package = pkgs.nixd;
-              cmd = mkLuaInline ''
-                function(dispatchers, config)
-                  return vim.lsp.rpc.start({ "nixd" }, dispatchers, { cwd = config.root_dir })
-                end
-              '';
-              filetypes = [ "nix" ];
-              root_markers = [
-                "flake.nix"
-                ".git"
-              ];
-              settings.nixd = {
-                nixpkgs.expr = "import ${pkgs.path} { }";
-                formatting.command = [ (lib.getExe pkgs.nixfmt) ];
-                options = {
-                  nixos.expr = fromFlake "nixos";
-                  flake-parts.expr = fromFlake "flake-parts";
-                  perSystem.expr = fromFlake "perSystem";
-                };
-              };
-            };
-
-            marksman = _: {
-              package = pkgs.marksman;
-              cmd = [
-                "marksman"
-                "server"
-              ];
-              filetypes = [ "markdown" ];
-              root_markers = [
-                ".marksman.toml"
-                ".git"
-              ];
+      lsp = {
+        nixd = {
+          package = pkgs.nixd;
+          cmd = mkLuaInline ''
+            function(dispatchers, config)
+              return vim.lsp.rpc.start({ "nixd" }, dispatchers, { cwd = config.root_dir })
+            end
+          '';
+          filetypes = [ "nix" ];
+          root_markers = [
+            "flake.nix"
+            ".git"
+          ];
+          settings.nixd = {
+            nixpkgs.expr = "import ${pkgs.path} { }";
+            formatting.command = [ (lib.getExe pkgs.nixfmt) ];
+            options = {
+              nixos.expr = fromFlake "nixos";
+              flake-parts.expr = fromFlake "flake-parts";
+              perSystem.expr = fromFlake "perSystem";
             };
           };
-        }
-      ];
+        };
+
+        marksman = {
+          package = pkgs.marksman;
+          cmd = [
+            "marksman"
+            "server"
+          ];
+          filetypes = [ "markdown" ];
+          root_markers = [
+            ".marksman.toml"
+            ".git"
+          ];
+        };
+      };
     };
 }

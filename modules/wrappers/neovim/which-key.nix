@@ -5,33 +5,33 @@
 #
 # Icons come from mini.icons (the theme font is a Nerd Font), set up at startup
 # because which-key looks for it only once it is loaded.
-# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
+# Extends `flake.wrappers.neovim` (default.nix).
 { lib, ... }:
 {
+  flake.wrappers.neovim =
+    { pkgs, ... }:
+    {
+      plugins.mini-icons = {
+        package = pkgs.vimPlugins.mini-icons;
+        config = ''require("mini.icons").setup()'';
+      };
+      plugins.which-key = {
+        package = pkgs.vimPlugins.which-key-nvim;
+        event = "DeferredUIEnter";
+        keys = [
+          {
+            lhs = "<leader>?";
+            rhs = lib.generators.mkLuaInline "function() require('which-key').show({ global = false }) end";
+            desc = "Buffer mappings";
+          }
+        ];
+        config = ''require("which-key").setup({})'';
+      };
+    };
+
   perSystem =
     { pkgs, config, ... }:
     {
-      legacyWrappers.neovim = lib.mkAfter [
-        {
-          passthru.settings.plugins.mini-icons = _: {
-            package = pkgs.vimPlugins.mini-icons;
-            config = ''require("mini.icons").setup()'';
-          };
-          passthru.settings.plugins.which-key = _: {
-            package = pkgs.vimPlugins.which-key-nvim;
-            event = "DeferredUIEnter";
-            keys = [
-              {
-                lhs = "<leader>?";
-                rhs = lib.generators.mkLuaInline "function() require('which-key').show({ global = false }) end";
-                desc = "Buffer mappings";
-              }
-            ];
-            config = ''require("which-key").setup({})'';
-          };
-        }
-      ];
-
       # The UI event loads the plugin and runs its setup.
       checks.neovim-which-key = pkgs.runCommand "check-neovim-which-key" { } ''
         export HOME=$TMPDIR

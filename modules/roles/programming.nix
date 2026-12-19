@@ -10,6 +10,7 @@
       imports = [
         self.modules.nixos.persist
         self.wrappers.git.install
+        self.wrappers.neovim.install
       ];
 
       nixpkgs.config.allowUnfree = lib.mkDefault true;
@@ -21,10 +22,8 @@
         package = lib.mkDefault config.wrappers.git.wrapper;
       };
       programs.nix-ld.enable = true;
-      environment.systemPackages = [
-        pkgs.claude-code
-        self.packages.${pkgs.stdenv.hostPlatform.system}.neovim
-      ];
+      wrappers.neovim.enable = true;
+      environment.systemPackages = [ pkgs.claude-code ];
       # over NixOS's mkDefault nano, as its own programs.neovim.defaultEditor does
       environment.variables.EDITOR = lib.mkOverride 900 "nvim";
 

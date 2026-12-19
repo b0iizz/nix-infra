@@ -1,15 +1,12 @@
-# Feature: state a wrapped program keeps in the home directory.
+# Feature: state a wrapped program keeps in the home directory, for every
+# wrapper (part of `self.modules.wrapper.default`, modules/wrappers/modules.nix):
 #
-#   passthru.persist.directories   paths relative to $HOME, e.g. ".mozilla"
-#   passthru.persist.files         likewise
+#   persist.directories   paths relative to $HOME, e.g. ".mozilla"
+#   persist.files         likewise
 #
-# Only read on hosts with `disko-root-impermanence` (modules/impermanence.nix),
-# which keeps them for every user that has the wrapper installed.
-#
-# Wrappers on nix-wrapper-modules (modules.nix): the options
-# `persist.directories` and `persist.files`, from
-# `self.modules.wrapper.default`, handed on as the same `passthru.persist`.
-# The infuse engine (neovim) sets `passthru.persist` itself until REFACTOR.md S10.
+# Handed on as `passthru.persist` of the package, which is only read on hosts
+# with `disko-root-impermanence` (modules/impermanence.nix): it keeps them for
+# every user that has the wrapper installed.
 { lib, ... }:
 {
   flake.modules.wrapper.default =
@@ -25,13 +22,4 @@
       );
       config.passthru.persist = { inherit (config.persist) directories files; };
     };
-
-  perSystem.wrapperExtensions = lib.mkOrder 110 [
-    {
-      passthru.persist = {
-        directories = _: [ ];
-        files = _: [ ];
-      };
-    }
-  ];
 }

@@ -95,8 +95,8 @@ in
     wantedBy = [ "graphical-session.target" ];
     partOf = [ "graphical-session.target" ];
     after = [ "graphical-session.target" ];
-    # NixOS's default PATH would replace the session's, and these start
-    # programs by name (REFACTOR.md, S3 Findings)
+    # NixOS's default PATH (nixos/lib/systemd-lib.nix) would replace the
+    # session's, which the user manager has in full, and these start programs by name
     enableDefaultPath = false;
     serviceConfig = {
       ExecStart = exec;

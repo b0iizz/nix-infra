@@ -8,25 +8,20 @@
 #   ,     <Leader>
 #
 # ö and ä remap, so they reach the [x/]x mappings Neovim and plugins define.
-# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
+# Extends `flake.wrappers.neovim` (default.nix).
 { lib, ... }:
 {
+  flake.wrappers.neovim.init = ''
+    vim.g.mapleader = ","
+    vim.g.maplocalleader = ","
+    for from, to in pairs({ ["ö"] = "[", ["ä"] = "]", ["Ö"] = "{", ["Ä"] = "}", ["ü"] = "<C-]>" }) do
+      vim.keymap.set({ "n", "x", "o" }, from, to, { remap = true })
+    end
+  '';
+
   perSystem =
     { pkgs, config, ... }:
     {
-      legacyWrappers.neovim = lib.mkAfter [
-        {
-          passthru.settings.init = old: ''
-            ${old}
-            vim.g.mapleader = ","
-            vim.g.maplocalleader = ","
-            for from, to in pairs({ ["ö"] = "[", ["ä"] = "]", ["Ö"] = "{", ["Ä"] = "}", ["ü"] = "<C-]>" }) do
-              vim.keymap.set({ "n", "x", "o" }, from, to, { remap = true })
-            end
-          '';
-        }
-      ];
-
       # äd/öd reach Neovim's own ]d/[d, and Ä/Ö move by paragraph.
       checks.neovim-keyboard =
         let

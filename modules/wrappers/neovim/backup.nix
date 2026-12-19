@@ -8,28 +8,23 @@
 # The trailing // makes the file name the full path, so same-named files from
 # different directories don't collide. Nothing is ever deleted: prune the
 # directories by hand when they grow.
-# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
+# Extends `flake.wrappers.neovim` (default.nix).
 { lib, ... }:
 {
+  flake.wrappers.neovim.init = ''
+    local state = vim.fn.stdpath("state")
+    vim.o.backup = true
+    vim.o.backupdir = state .. "/backup//"
+    vim.o.undofile = true
+    vim.o.undodir = state .. "/undo//"
+    for _, dir in ipairs({ vim.o.backupdir, vim.o.undodir }) do
+      vim.fn.mkdir((dir:gsub("//$", "")), "p", "0700")
+    end
+  '';
+
   perSystem =
     { pkgs, config, ... }:
     {
-      legacyWrappers.neovim = lib.mkAfter [
-        {
-          passthru.settings.init = old: ''
-            ${old}
-            local state = vim.fn.stdpath("state")
-            vim.o.backup = true
-            vim.o.backupdir = state .. "/backup//"
-            vim.o.undofile = true
-            vim.o.undodir = state .. "/undo//"
-            for _, dir in ipairs({ vim.o.backupdir, vim.o.undodir }) do
-              vim.fn.mkdir((dir:gsub("//$", "")), "p", "0700")
-            end
-          '';
-        }
-      ];
-
       # (backupskip normally exempts $TMPDIR.) A write leaves a backup and an undo file under the state directory.
       checks.neovim-backup = pkgs.runCommand "check-neovim-backup" { } ''
         export HOME=$TMPDIR XDG_STATE_HOME=$TMPDIR/state

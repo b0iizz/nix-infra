@@ -23,8 +23,6 @@ A Nix flake for a small NixOS fleet: hosts, disk layouts, users, secrets, a Quic
 
 Re-check before relying on it:
 
-- A refactor over several sessions is under way (since 2026-12-19): `REFACTOR.md` has the plan, the progress and what earlier sessions found. Read it before working on wrappers, the desktop, roles or users.
-
 - Three hosts, all installed from this repo, so changing any `disko-layouts.*` means reinstalling that host:
   - `prometheus` (Framework 13, this laptop, `uname -n`): btrfs and swap as LVM volumes in one LUKS volume (`lsblk -f`). No `deploy.targetHosts`, so `deploy` and `host-keys deploy` for it run locally, on the running system.
   - `atlas` (home server, 192.168.178.10, no LUKS): copyparty on a RAID 1 at `/data`, published as nas.grebes.net through phoebe.
@@ -59,7 +57,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 - Disks: `modules/disk-select.nix` picks them from `facter.json`; `modules/disko-layouts.nix` holds the layouts (roles `disko-root-*`, `disko-raid`, `disko-data`). Root wipe: `modules/lib/impermanence.nix`. What survives it: `persist.*` in `modules/persist.nix`.
 - Tools: `modules/provision.nix`, `modules/deploy.nix` and `modules/host-keys.nix`, on `modules/lib/cli.nix`. At run time they read `nix eval .#<tool>Data` from the checkout.
 - Desktop: the `desktop.*` contract in `modules/desktop/options.nix`, then one folder per feature under `modules/desktop/` with its module, QML and tests (`shell`, `niri`, `launcher`, `bar`, `power`, `auth`, `wallpaper`, `notifications`, `session`, `greeter`, `drives`). A feature's tests are `perSystem.desktopTests.test<Name> = h: { expr; expected; }`; the shared test hosts `h`, the cross-cutting tests and the tree script are in `modules/desktop/shell/check.nix` (`checks.desktop-roles`).
-- Wrapped programs: `flake.wrappers.<name>` on nix-wrapper-modules' flake-parts module, read the header of `modules/wrappers/modules.nix` first; roles install them with `self.wrappers.<name>.install` and set `wrappers.<name>.*`. Neovim is still on the infuse engine (`perSystem.legacyWrappers`, `modules/lib/wrappers.nix`) until REFACTOR.md S10.
+- Wrapped programs: `flake.wrappers.<name>` on nix-wrapper-modules' flake-parts module, read the header of `modules/wrappers/modules.nix` first; roles install them with `self.wrappers.<name>.install` and set `wrappers.<name>.*`. `.install` sets no `key`: import it in one aspect only, or in one with a key.
 
 ## Conventions
 
@@ -93,7 +91,7 @@ Audits and reviews: use the `ponytail-audit` and `ponytail-review` skills. Witho
 - `nixos-anywhere --extra-files DIR` copies all of DIR onto `/` of the new system. Pass only what belongs there (`$extra` in `provision commit`), never the scratch directory.
 - `cmd | tail; echo $?` reports `tail`: use `${PIPESTATUS[0]}`. Under `pipefail`, a `grep -v` that prints nothing fails the pipeline.
 - Harmless noise: `Git tree ... is dirty`, `SQLite database ... is busy`, and `unknown flake output` for `modules`, `deployData`, `provisionData`, `hostKeysData`, `publicProxyData`, `agenix-rekey`, `wrappers`, `wrapperModules`, and for `debug` and `allSystems` (flake-parts' `debug = true`, which nixd's option completion needs: `modules/wrappers/neovim/languages.nix`).
-- Claude Code worktree sessions (seen 2026-10-09, may change) refused `nix eval` and commands with a runtime variable such as `$PWD` or `$CLAUDE_JOB_DIR` in `nix`, `git` or `sed` arguments. Do what the refusal says: split the command into plain, separate calls with literal absolute paths. Query values by building a file:
+- Claude Code worktree sessions (seen 2026-10-09, may change) refused `nix eval` and commands with a runtime variable such as `$PWD` or `$CLAUDE_JOB_DIR` in `nix`, `git` or `sed` arguments, and (2026-12-20) any command naming a check with `git` in it (`checks.x86_64-linux.git`, `neovim-gitsigns`): build those as `"${f.checks.x86_64-linux.git}"` in the query file. Do what the refusal says: split the command into plain, separate calls with literal absolute paths. Query values by building a file:
 
 ```nix
 # /abs/q.nix, run with: nix build --no-link --print-out-paths --impure -f /abs/q.nix

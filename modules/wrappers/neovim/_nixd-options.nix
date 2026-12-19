@@ -3,7 +3,7 @@
 #
 #   nixos        the NixOS options of every host, merged
 #   flake-parts  top-level flake-parts options (theme, registry, flake.*)
-#   perSystem    perSystem options (wrappers, packages, checks)
+#   perSystem    perSystem options (packages, checks, desktopTests)
 #
 # The flake-parts sets exist only in a flake with `debug = true`. Not imported
 # as a module (import-tree skips `_` files).
