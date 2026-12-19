@@ -22,7 +22,7 @@
 # `wrapper.wrap { ... }` adds a module to the wrapper itself.
 #
 # `self.lib.wlib` is upstream's lib outside the wrappers, for NixOS options
-# that must merge like a wrapper's (modules/wrappers/niri).
+# that must merge like a wrapper's (modules/desktop/niri).
 {
   withInputs,
   self,

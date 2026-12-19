@@ -42,4 +42,32 @@
         services.upower.enable = lib.mkIf (cfg.suspend != null) (lib.mkDefault true);
       };
     };
+
+  # the idle daemon is always on
+  perSystem.desktopTests.testIdle = h: {
+    expr = {
+      overlay = lib.elem "Idle" (h.overlays h.shell);
+      data = (h.quickshell h.shell).data.idle;
+    };
+    expected = {
+      overlay = true;
+      data = {
+        dim = 240;
+        lock = 300;
+        suspend = 900;
+        lockCommand = [
+          "quickshell"
+          "ipc"
+          "call"
+          "lock"
+          "lock"
+        ];
+        suspendCommand = [
+          "sh"
+          "-c"
+          "quickshell ipc call lock lock; sleep 1; systemctl suspend"
+        ];
+      };
+    };
+  };
 }

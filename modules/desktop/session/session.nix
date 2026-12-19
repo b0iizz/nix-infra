@@ -6,7 +6,7 @@
   flake.modules.nixos.desktop =
     { pkgs, ... }:
     {
-      key = "modules/desktop/session.nix";
+      key = "modules/desktop/session/session.nix";
 
       imports = [ self.modules.nixos.persist ];
 

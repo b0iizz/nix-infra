@@ -62,7 +62,7 @@
       # logind ends the session, but niri runs as a user unit outside it: stop it
       # first through the target it binds to, or the next niri login finds it
       # still running. That stops the shell's unit too, but not this command
-      # (KillMode, modules/wrappers/quickshell); niri-session ends the session
+      # (KillMode, modules/desktop/shell); niri-session ends the session
       # anyway. XDG_SESSION_ID is in the user manager's environment (niri-session).
       desktop.power.actions.logout = lib.mkDefault {
         name = "Log out";
@@ -94,6 +94,40 @@
         position = "right";
         order = 1000;
         qml = ./PowerButton.qml;
+      };
+    };
+
+  # Hibernate is offered where there is a resume device, and locks first
+  perSystem.desktopTests.testHibernate =
+    h:
+    let
+      withSwap = h.hostWith { boot.resumeDevice = "/dev/disk/by-label/swap"; } [ "desktop" ];
+    in
+    {
+      expr = {
+        noSwap = h.shell.desktop.power.actions ? hibernate;
+        swap = withSwap.desktop.power.actions ? hibernate;
+        exec = withSwap.desktop.power.actions.hibernate.exec;
+        entry = (h.quickshell withSwap).launcherEntries ? power-hibernate;
+        menu = map (a: a.name) (h.quickshell withSwap).data.powerActions;
+      };
+      expected = {
+        noSwap = false;
+        swap = true;
+        exec = [
+          "sh"
+          "-c"
+          "quickshell ipc call lock lock; sleep 1; systemctl hibernate"
+        ];
+        entry = true;
+        menu = [
+          "Lock"
+          "Shut down"
+          "Reboot"
+          "Suspend"
+          "Hibernate"
+          "Log out"
+        ];
       };
     };
 }

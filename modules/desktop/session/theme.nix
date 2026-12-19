@@ -125,7 +125,7 @@ in
   flake.modules.nixos.desktop =
     { pkgs, ... }:
     {
-      key = "modules/desktop/theme.nix";
+      key = "modules/desktop/session/theme.nix";
 
       programs.dconf.enable = true;
       programs.dconf.profiles.user.databases = [

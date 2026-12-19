@@ -5,11 +5,11 @@
 #
 # Bitwarden only uses a Secret Service, it cannot be one, so the role brings
 # gnome-keyring as the system keyring. The greeter unlocks it with the login
-# password (modules/wrappers/quickshell/greeter.nix); its keyrings are kept.
+# password (modules/desktop/greeter/greeter.nix); its keyrings are kept.
 # With the keepassxc role on the same host, KeePassXC is the keyring instead.
 #
 #   roles = [ "workstation" "bitwarden" ];
-{ self, ... }:
+{ self, lib, ... }:
 {
   flake.modules.nixos.bitwarden =
     { lib, pkgs, ... }:
@@ -34,5 +34,26 @@
           mode = "0700";
         }
       ];
+    };
+
+  # gnome-keyring, unlocked by the greeter's password (modules/desktop/shell/check.nix)
+  perSystem.desktopTests.testKeyringBitwarden =
+    h:
+    let
+      c = h.host [
+        "desktop"
+        "greeter"
+        "bitwarden"
+      ];
+    in
+    {
+      expr = {
+        unlocks = lib.hasInfix "pam_gnome_keyring" (h.pam c "quickshell-greeter-auth").text;
+        startsDaemon = lib.hasInfix "auto_start" (h.pam c "login").text;
+      };
+      expected = {
+        unlocks = true;
+        startsDaemon = true;
+      };
     };
 }

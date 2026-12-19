@@ -58,7 +58,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 - Users and admin keys: `modules/users.nix`, policy in `modules/flake-root.nix`. Secrets: `modules/secrets.nix`, ciphertext in `secrets/` (`master/`, `host-keys/`, `generated/`, `rekeyed/<host>/`).
 - Disks: `modules/disk-select.nix` picks them from `facter.json`; `modules/disko-layouts.nix` holds the layouts (roles `disko-root-*`, `disko-raid`, `disko-data`). Root wipe: `modules/lib/impermanence.nix`. What survives it: `persist.*` in `modules/persist.nix`.
 - Tools: `modules/provision.nix`, `modules/deploy.nix` and `modules/host-keys.nix`, on `modules/lib/cli.nix`. At run time they read `nix eval .#<tool>Data` from the checkout.
-- Desktop: the `desktop.*` contract in `modules/desktop/options.nix` and its tests in `check.nix`, QML and its modules in `modules/desktop/` (one folder per feature: `bar`, `power`, `auth`, `wallpaper`), shell and greeter in `modules/wrappers/quickshell/`. Wrapped programs: read the header of `modules/lib/wrappers.nix` first.
+- Desktop: the `desktop.*` contract in `modules/desktop/options.nix`, then one folder per feature under `modules/desktop/` with its module, QML and tests (`shell`, `niri`, `launcher`, `bar`, `power`, `auth`, `wallpaper`, `notifications`, `session`, `greeter`, `drives`). A feature's tests are `perSystem.desktopTests.test<Name> = h: { expr; expected; }`; the shared test hosts `h`, the cross-cutting tests and the tree script are in `modules/desktop/shell/check.nix` (`checks.desktop-roles`). Wrapped programs: read the header of `modules/lib/wrappers.nix` first.
 
 ## Conventions
 
@@ -84,7 +84,7 @@ Audits and reviews: use the `ponytail-audit` and `ponytail-review` skills. Witho
 ## Pitfalls
 
 - A new file Nix "cannot find": flakes see only git-tracked files. `git add` it first; the tools do that for the files they write.
-- What starts with the session is a systemd user unit made with `self.lib.sessionService` (`modules/desktop/options.nix`): bound to `graphical-session.target`, with the session's PATH. Add a new one to `sessionUnits` in `check.nix`, which tests the binding and runs `test -x` on the first word of its `ExecStart`. A deploy restarts changed user units: set `restartIfChanged = false` where that loses work (keepassxc).
+- What starts with the session is a systemd user unit made with `self.lib.sessionService` (`modules/desktop/options.nix`): bound to `graphical-session.target`, with the session's PATH. Add a new one to `sessionUnits` in `modules/desktop/shell/check.nix`, which tests the binding and runs `test -x` on the first word of its `ExecStart`. A deploy restarts changed user units: set `restartIfChanged = false` where that loses work (keepassxc).
 - The same check fails when QML reads a `ShellData.<name>.<key>` that no module sets. A file that reads `ShellData` without `import ShellData` fails it too.
 - `writeShellApplication` puts its `runtimeInputs` first on PATH, so stubs further back never win. Tests use `provision-cli.withRuntimeInputs [ stubs ]` from `modules/lib/cli.nix`, as `modules/vm-test.nix` does for `nix`, `disko`, `ssh`, `ssh-keyscan` and `nixos-anywhere`. `nixos-install --system` calls only `nix-env`, so a stubbed `nix` does not break it.
 - NixOS test scripts are type-checked: an `if` on a constant fails (`redundant-condition`). Generate the line in Nix with `lib.optionalString`, one line per interpolation, minding Python's indentation.

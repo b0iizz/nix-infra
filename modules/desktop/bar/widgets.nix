@@ -94,4 +94,99 @@
       hardware.bluetooth.enable = lib.mkIf (items ? Bluetooth) (lib.mkDefault true);
       services.upower.enable = lib.mkIf (items ? Battery) (lib.mkDefault true);
     };
+
+  perSystem.desktopTests = {
+    # what the facter helpers read from a report
+    testWidgetHardware =
+      _:
+      let
+        report.hardware = {
+          bluetooth = [ { } ];
+          network_interface = [
+            { unix_device_names = [ "lo" ]; }
+            { unix_device_names = [ "wlp170s0" ]; }
+          ];
+          system.form_factor = "desktop";
+        };
+        facter = self.lib.facter;
+      in
+      {
+        expr = {
+          wifi = facter.hasWifi report;
+          bluetooth = facter.hasBluetooth report;
+          battery = facter.hasBattery report;
+          noWifi = facter.hasWifi { hardware.network_interface = [ { unix_device_names = null; } ]; };
+          laptop = facter.hasBattery { hardware.system.form_factor = "laptop"; };
+          noReport = [
+            (facter.hasWifi null)
+            (facter.hasBluetooth null)
+            (facter.hasBattery null)
+          ];
+        };
+        expected = {
+          wifi = true;
+          bluetooth = true;
+          battery = false;
+          noWifi = false;
+          laptop = true;
+          noReport = [
+            false
+            false
+            false
+          ];
+        };
+      };
+    # wifi, bluetooth and battery widgets, their menus and launcher entries
+    # follow the host's report
+    testWidgetFacter = h: {
+      expr = {
+        items = lib.attrNames (h.quickshell h.laptop).barItems;
+        menus = lib.filter (lib.hasSuffix "Menu") (h.overlays h.laptop);
+        entries = lib.filter (lib.hasSuffix "-menu") (
+          lib.attrNames (h.quickshell h.laptop).launcherEntries
+        );
+        bluetooth = h.laptop.hardware.bluetooth.enable;
+        upower = h.laptop.services.upower.enable;
+        noReport = lib.filter (
+          n:
+          lib.elem n [
+            "Wifi"
+            "Bluetooth"
+            "Battery"
+          ]
+        ) (lib.attrNames (h.quickshell h.shell).barItems);
+        noReportBluetooth = h.shell.hardware.bluetooth.enable;
+      };
+      expected = {
+        items = [
+          "Battery"
+          "Bluetooth"
+          "Brightness"
+          "Clock"
+          "Network"
+          "NiriWorkspaces"
+          "PowerButton"
+          "Volume"
+          "WallpaperButton"
+          "Wifi"
+        ];
+        menus = [
+          "BluetoothMenu"
+          "NetworkMenu"
+          "PowerMenu"
+          "WifiMenu"
+        ];
+        entries = [
+          "bluetooth-menu"
+          "network-menu"
+          "power-menu"
+          "wifi-menu"
+        ];
+        bluetooth = true;
+        upower = true;
+        noReport = [ ];
+        noReportBluetooth = false;
+      };
+    };
+  };
 }

@@ -1,24 +1,27 @@
 # The `desktop` aspect: a graphical session with niri, the quickshell shell
 # and what every desktop needs. It is not one file: every file under
 # modules/desktop/ that writes `flake.modules.nixos.desktop` adds to it, one
-# folder per feature with its QML next to the module that registers it (bar/,
-# power/, auth/, wallpaper/, plus session.nix, theme.nix and
-# notifications.nix), and so do the role parts of modules/wrappers/quickshell
-# and modules/wrappers/niri. This file declares what the parts agree on.
+# folder per feature with its QML and its tests next to the module:
+#
+#   shell/          the quickshell wrapper, Shell.qml, Bar.qml, Theme.qml, and
+#                   check.nix (`checks.desktop-roles`, the shared test hosts)
+#   niri/           the compositor; declares `niri.settings`, which the
+#                   features write to directly
+#   launcher/  bar/  power/  auth/  wallpaper/  notifications/
+#   session/        what every session needs, GTK and Qt themes
+#   greeter/  drives/   aspects of their own
 #
 #   roles = [ "desktop" "greeter" "drives" "fingerprint" ];
 #
-# `greeter` (modules/wrappers/quickshell/greeter.nix) and `drives`
-# (modules/roles/drives.nix, its QML in drives/) import `desktop`;
-# `fingerprint` (auth/fingerprint.nix) turns fprintd on; the screens follow fprintd.
-# `desktop` may be imported more than once, so every part sets a `key`:
-# without one, the module system takes a second import for another module,
-# declares its options twice and doubles its lists.
+# `greeter` and `drives` import `desktop`; `fingerprint` (auth/fingerprint.nix)
+# turns fprintd on; the screens follow fprintd. `desktop` may be imported more
+# than once, so every part sets a `key`: without one, the module system takes
+# a second import for another module, declares its options twice and doubles
+# its lists.
 #
 # Wi-Fi, Bluetooth and battery parts follow the host's facter report
-# (modules/lib/facter.nix). The tests of this contract are in check.nix.
-# niri's part (modules/wrappers/niri) declares `niri.settings`, which the
-# features write to directly.
+# (modules/lib/facter.nix). A feature tests its part with
+# `perSystem.desktopTests` (shell/check.nix).
 #
 #   self.lib.quickshellIpc target function   argv of `quickshell ipc call`, for
 #                             the shell's menus, the lock and the launcher

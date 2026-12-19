@@ -16,7 +16,7 @@
 # session (the user unit `keepassxc`) and keeps gnome-keyring off, also on a host with the bitwarden role.
 # Enable "Secret Service Integration" in the program's settings and pick the
 # database group it exposes.
-{ self, ... }:
+{ self, lib, ... }:
 {
   flake.modules.nixos.keepassxc =
     { lib, pkgs, ... }:
@@ -81,5 +81,33 @@
         ".config/keepassxc"
         ".cache/keepassxc"
       ];
+    };
+
+  # the keyring itself, started with the session, also over bitwarden's
+  # gnome-keyring (modules/desktop/shell/check.nix)
+  perSystem.desktopTests.testKeyringKeepassxc =
+    h:
+    let
+      c = h.host [
+        "desktop"
+        "keepassxc"
+      ];
+    in
+    {
+      expr = {
+        gnomeKeyring = c.services.gnome.gnome-keyring.enable;
+        starts = lib.hasInfix "keepassxc" (h.execStart c "keepassxc");
+        withBitwarden =
+          (h.host [
+            "desktop"
+            "keepassxc"
+            "bitwarden"
+          ]).services.gnome.gnome-keyring.enable;
+      };
+      expected = {
+        gnomeKeyring = false;
+        starts = true;
+        withBitwarden = false;
+      };
     };
 }

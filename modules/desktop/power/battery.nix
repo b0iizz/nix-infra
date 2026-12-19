@@ -37,4 +37,26 @@
         services.upower.enable = lib.mkDefault true;
       };
     };
+
+  # the warnings follow the facter report
+  perSystem.desktopTests.testBatteryWarning =
+    h:
+    let
+      libnotify =
+        c: lib.length (lib.filter (p: p.pname or "" == "libnotify") c.environment.systemPackages);
+    in
+    {
+      expr = {
+        shell = lib.elem "BatteryWarning" (h.overlays h.shell);
+        laptop = lib.elem "BatteryWarning" (h.overlays h.laptop);
+        libnotify = libnotify h.shell;
+        libnotifyLaptop = libnotify h.laptop;
+      };
+      expected = {
+        shell = false;
+        laptop = true;
+        libnotify = 0;
+        libnotifyLaptop = 1;
+      };
+    };
 }

@@ -180,6 +180,13 @@
 
       # building it runs `niri validate` on the config (upstream's installPhase)
       checks.niri-config = config.packages.niri;
+
+      # an output's scale reaches niri (its config.kdl and the greeter's
+      # scale: modules/desktop/shell/check.nix)
+      desktopTests.testOutputs = h: {
+        expr = (h.niri h.scaledGreeter).outputs;
+        expected.eDP-1.scale = 1.5;
+      };
     };
 
   # The compositor of the `desktop` aspect (modules/desktop/options.nix).
@@ -194,7 +201,7 @@
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     {
-      key = "modules/wrappers/niri/default.nix";
+      key = "modules/desktop/niri/niri.nix";
 
       options.niri.settings = lib.mkOption {
         # merges as upstream's settings do (lists concatenated), which check it again

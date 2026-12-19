@@ -1,4 +1,4 @@
-# The login screen: the shell's own tree (modules/wrappers/quickshell)
+# The login screen: the shell's own tree (modules/desktop/shell)
 # started at its second entry point, Greeter.qml, run by greetd inside cage (a
 # kiosk compositor, so the greeter is a plain fullscreen window; patched for
 # tap-to-click). It authenticates through greetd and then runs the session

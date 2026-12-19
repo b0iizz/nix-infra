@@ -45,9 +45,9 @@ in
           components = lib.mapAttrs (_: text) {
             Bar = ./Bar.qml;
             Theme = ./Theme.qml;
-            Launcher = ./Launcher.qml;
-            # the greeter's entry point (greeter.nix)
-            Greeter = ./Greeter.qml;
+            Launcher = ../launcher/Launcher.qml;
+            # the greeter's entry point (modules/desktop/greeter)
+            Greeter = ../greeter/Greeter.qml;
           };
           info = {
             inherit (config) theme;
@@ -59,8 +59,8 @@ in
     };
 
   # The shell of the `desktop` aspect (modules/desktop/options.nix): takes what
-  # the host's modules registered in `desktop.*`, runs as the user unit
-  # `quickshell` and binds the launcher to Mod+Space.
+  # the host's modules registered in `desktop.*` and runs as the user unit
+  # `quickshell`. The launcher's bind is in modules/desktop/launcher.
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
@@ -89,9 +89,9 @@ in
       ) (lib.attrNames (d.bar.items // d.overlays // d.components));
     in
     {
-      key = "modules/wrappers/quickshell/default.nix";
+      key = "modules/desktop/shell/quickshell.nix";
 
-      # the greeter starts the same tree at Greeter.qml (greeter.nix)
+      # the greeter starts the same tree at Greeter.qml (modules/desktop/greeter)
       options.desktop.shell = lib.mkOption {
         type = lib.types.package;
         readOnly = true;
@@ -121,12 +121,6 @@ in
             serviceConfig.KillMode = "process";
           }
         ];
-
-        niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
-
-        # the launcher runs the applications that want a terminal with
-        # `xdg-terminal-exec`; the terminal's role picks the terminal
-        xdg.terminal-exec.enable = true;
       };
     };
 }

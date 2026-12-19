@@ -5,16 +5,36 @@
 #
 #   nix build .#checks.x86_64-linux.desktop-roles
 #
-# The contract it tests is in options.nix.
+# The contract it tests is in modules/desktop/options.nix. Each feature keeps
+# its own tests next to its code, as `lib.runTests` entries that take the
+# shared test hosts `h` (below) and are run here:
+#
+#   perSystem.desktopTests.testDrives = h: {
+#     expr = (h.quickshell h.withDrives).barItems ? Drives;
+#     expected = true;
+#   };
+#
+# A name defined twice fails to evaluate. Here stay the tests that cut across
+# features, and the script that reads the built trees, the greeter and niri's
+# unit, and runs qmllint.
 {
   lib,
   self,
   inputs,
+  flake-parts-lib,
   ...
 }:
 {
-  perSystem =
-    { pkgs, ... }:
+  options.perSystem = flake-parts-lib.mkPerSystemOption {
+    options.desktopTests = lib.mkOption {
+      type = lib.types.lazyAttrsOf lib.types.raw;
+      default = { };
+      description = "lib.runTests entries of the desktop features, each a function of the shared test hosts.";
+    };
+  };
+
+  config.perSystem =
+    { config, pkgs, ... }:
     let
       hostWith =
         extra: roles:
@@ -58,10 +78,6 @@
       withDrives = host [
         "desktop"
         "drives"
-      ];
-      withReader = host [
-        "desktop"
-        "fingerprint"
       ];
       scaledGreeter = hostWith { niri.settings.outputs.eDP-1.scale = 1.5; } [
         "desktop"
@@ -107,7 +123,40 @@
       };
       overlays = c: lib.attrNames (quickshell c).overlays;
 
-      tests = {
+      # what the features' tests get
+      h = {
+        inherit
+          hostWith
+          host
+          withReport
+          shell
+          full
+          laptop
+          withGreeter
+          withDrives
+          scaledGreeter
+          pam
+          passwordFirst
+          niri
+          unit
+          execStart
+          quickshell
+          overlays
+          ;
+      };
+      failed = lib.runTests (lib.mapAttrs (_: t: t h) config.desktopTests);
+
+      # what ShellData holds on the full host
+      shellData = pkgs.writeText "shell-data.json" (
+        builtins.toJSON (quickshellPackage full).configuration.info
+      );
+      # the tree and the ShellData module of a host's shell
+      tree = c: (quickshellPackage c).passthru.generatedConfigDir;
+      data = c: "${quickshellPackage c}/qml-path-dirs/ShellData/ShellData.qml";
+    in
+    {
+      # the tests that cut across features; they read the hosts above directly
+      desktopTests = lib.mapAttrs (_: lib.const) {
         # the workspaces come with niri, the rest from the shell's own parts
         testShellAlone = {
           expr = {
@@ -187,185 +236,6 @@
           ];
           expected = true;
         };
-        # what the facter helpers read from a report
-        testWidgetHardware =
-          let
-            report.hardware = {
-              bluetooth = [ { } ];
-              network_interface = [
-                {
-                  unix_device_names = [ "lo" ];
-                }
-                {
-                  unix_device_names = [ "wlp170s0" ];
-                }
-              ];
-              system.form_factor = "desktop";
-            };
-            facter = self.lib.facter;
-          in
-          {
-            expr = {
-              wifi = facter.hasWifi report;
-              bluetooth = facter.hasBluetooth report;
-              battery = facter.hasBattery report;
-              noWifi = facter.hasWifi { hardware.network_interface = [ { unix_device_names = null; } ]; };
-              laptop = facter.hasBattery { hardware.system.form_factor = "laptop"; };
-              noReport = [
-                (facter.hasWifi null)
-                (facter.hasBluetooth null)
-                (facter.hasBattery null)
-              ];
-            };
-            expected = {
-              wifi = true;
-              bluetooth = true;
-              battery = false;
-              noWifi = false;
-              laptop = true;
-              noReport = [
-                false
-                false
-                false
-              ];
-            };
-          };
-        # wifi, bluetooth and battery widgets, their menus and launcher
-        # entries follow the host's report
-        testWidgetFacter = {
-          expr = {
-            items = lib.attrNames (quickshell laptop).barItems;
-            menus = lib.filter (lib.hasSuffix "Menu") (overlays laptop);
-            entries = lib.filter (lib.hasSuffix "-menu") (lib.attrNames (quickshell laptop).launcherEntries);
-            bluetooth = laptop.hardware.bluetooth.enable;
-            upower = laptop.services.upower.enable;
-            noReport = lib.filter (
-              n:
-              lib.elem n [
-                "Wifi"
-                "Bluetooth"
-                "Battery"
-              ]
-            ) (lib.attrNames (quickshell shell).barItems);
-            noReportBluetooth = shell.hardware.bluetooth.enable;
-          };
-          expected = {
-            items = [
-              "Battery"
-              "Bluetooth"
-              "Brightness"
-              "Clock"
-              "Network"
-              "NiriWorkspaces"
-              "PowerButton"
-              "Volume"
-              "WallpaperButton"
-              "Wifi"
-            ];
-            menus = [
-              "BluetoothMenu"
-              "NetworkMenu"
-              "PowerMenu"
-              "WifiMenu"
-            ];
-            entries = [
-              "bluetooth-menu"
-              "network-menu"
-              "power-menu"
-              "wifi-menu"
-            ];
-            bluetooth = true;
-            upower = true;
-            noReport = [ ];
-            noReportBluetooth = false;
-          };
-        };
-        # the idle daemon is always on, the battery warnings follow the report
-        testIdleAndBattery =
-          let
-            libnotify =
-              c: lib.length (lib.filter (p: p.pname or "" == "libnotify") c.environment.systemPackages);
-          in
-          {
-            expr = {
-              idle = lib.elem "Idle" (overlays shell);
-              warnings = lib.elem "BatteryWarning" (overlays shell);
-              warningsLaptop = lib.elem "BatteryWarning" (overlays laptop);
-              data = (quickshell shell).data.idle;
-              libnotify = libnotify shell;
-              libnotifyLaptop = libnotify laptop;
-            };
-            expected = {
-              idle = true;
-              warnings = false;
-              warningsLaptop = true;
-              data = {
-                dim = 240;
-                lock = 300;
-                suspend = 900;
-                lockCommand = [
-                  "quickshell"
-                  "ipc"
-                  "call"
-                  "lock"
-                  "lock"
-                ];
-                suspendCommand = [
-                  "sh"
-                  "-c"
-                  "quickshell ipc call lock lock; sleep 1; systemctl suspend"
-                ];
-              };
-              libnotify = 0;
-              libnotifyLaptop = 1;
-            };
-          };
-        # the launcher runs terminal applications with xdg-terminal-exec,
-        # which the terminal's role points at itself
-        testTerminal = {
-          expr = {
-            shell = shell.xdg.terminal-exec.enable;
-            alacritty = full.xdg.terminal-exec.settings.default;
-            data = (quickshell full).data ? terminal;
-          };
-          expected = {
-            shell = true;
-            alacritty = [ "Alacritty.desktop" ];
-            data = false;
-          };
-        };
-        # Hibernate is offered where there is a resume device, and locks first
-        testHibernate =
-          let
-            withSwap = hostWith { boot.resumeDevice = "/dev/disk/by-label/swap"; } [ "desktop" ];
-          in
-          {
-            expr = {
-              noSwap = shell.desktop.power.actions ? hibernate;
-              swap = withSwap.desktop.power.actions ? hibernate;
-              exec = withSwap.desktop.power.actions.hibernate.exec;
-              entry = (quickshell withSwap).launcherEntries ? power-hibernate;
-              menu = map (a: a.name) (quickshell withSwap).data.powerActions;
-            };
-            expected = {
-              noSwap = false;
-              swap = true;
-              exec = [
-                "sh"
-                "-c"
-                "quickshell ipc call lock lock; sleep 1; systemctl hibernate"
-              ];
-              entry = true;
-              menu = [
-                "Lock"
-                "Shut down"
-                "Reboot"
-                "Suspend"
-                "Hibernate"
-                "Log out"
-              ];
-            };
-          };
         # what starts with the session is a user unit bound to the graphical
         # session that keeps its PATH; niri starts nothing itself
         testSessionUnits = {
@@ -388,7 +258,6 @@
               "Mod+Space"
               "Mod+Shift+L"
             ];
-            launcher = (niri shell).binds."Mod+Space";
             noStartup = (niri shell).spawn-at-startup ++ (niri shell).spawn-sh-at-startup;
           };
           expected = {
@@ -396,17 +265,10 @@
             killMode = "process";
             keepassxcStays = true;
             binds = [ ];
-            launcher.spawn = [
-              "quickshell"
-              "ipc"
-              "call"
-              "launcher"
-              "toggle"
-            ];
             noStartup = [ ];
           };
         };
-        # keepassxc and bitwarden no longer bring the desktop
+        # keepassxc, bitwarden and alacritty don't bring the desktop
         testNoDesktop = {
           expr = map (r: (host [ r ]).programs.niri.enable) [
             "keepassxc"
@@ -419,140 +281,8 @@
             false
           ];
         };
-        testFingerprint = {
-          expr = {
-            daemon = full.services.fprintd.enable;
-            shell = (quickshell full).data.fingerprint;
-            polkit = passwordFirst full "polkit-1";
-            greetd = passwordFirst full "quickshell-greeter-auth";
-            greetdUsesIt =
-              full.security.pam.services.greetd.rules.auth.login.modulePath == "quickshell-greeter-auth";
-            # the lock screen's password service must not wait for the reader
-            lockPasswordOnly = !(pam full "quickshell-lock").fprintAuth;
-            lockReader = lib.hasInfix "pam_fprintd" (pam full "quickshell-lock-fingerprint").text;
-            # without the greeter there is no greeter service
-            noGreeter = withReader.security.pam.services ? quickshell-greeter-auth;
-          };
-          expected = {
-            daemon = true;
-            shell = true;
-            polkit = true;
-            greetd = true;
-            greetdUsesIt = true;
-            lockPasswordOnly = true;
-            lockReader = true;
-            noGreeter = false;
-          };
-        };
-        testNoReader = {
-          expr = {
-            daemon = withGreeter.services.fprintd.enable;
-            shell = (quickshell withGreeter).data.fingerprint;
-            lockReaderService = withGreeter.security.pam.services ? quickshell-lock-fingerprint;
-          };
-          expected = {
-            daemon = false;
-            shell = false;
-            lockReaderService = false;
-          };
-        };
-        # fprintd turned on without the aspect, as nixpkgs' facter module does
-        # for a known reader: the screens still get their PAM services
-        testReaderWithoutAspect =
-          let
-            c = hostWith { services.fprintd.enable = true; } [
-              "desktop"
-              "greeter"
-            ];
-          in
-          {
-            expr = {
-              lockReader = c.security.pam.services ? quickshell-lock-fingerprint;
-              polkit = passwordFirst c "polkit-1";
-              greetd = passwordFirst c "quickshell-greeter-auth";
-            };
-            expected = {
-              lockReader = true;
-              polkit = true;
-              greetd = true;
-            };
-          };
-        # bitwarden brings gnome-keyring, unlocked by the greeter's password;
-        # keepassxc is the keyring itself, started with the session, and wins
-        testKeyring =
-          let
-            bitwarden = host [
-              "desktop"
-              "greeter"
-              "bitwarden"
-            ];
-            keepassxc = host [
-              "desktop"
-              "keepassxc"
-            ];
-          in
-          {
-            expr = {
-              unlocks = lib.hasInfix "pam_gnome_keyring" (pam bitwarden "quickshell-greeter-auth").text;
-              startsDaemon = lib.hasInfix "auto_start" (pam bitwarden "login").text;
-              keepassxcKeyring = keepassxc.services.gnome.gnome-keyring.enable;
-              keepassxcStarts = lib.hasInfix "keepassxc" (execStart keepassxc "keepassxc");
-              # with both roles KeePassXC is the keyring
-              both =
-                (host [
-                  "desktop"
-                  "keepassxc"
-                  "bitwarden"
-                ]).services.gnome.gnome-keyring.enable;
-            };
-            expected = {
-              unlocks = true;
-              startsDaemon = true;
-              keepassxcKeyring = false;
-              both = false;
-              keepassxcStarts = true;
-            };
-          };
-        # external drives: the item, its menu and the launcher entry reach the
-        # shell, and udiskie is started with the session
-        testDrives = {
-          expr = {
-            item = (quickshell withDrives).barItems ? Drives;
-            overlay = (quickshell withDrives).overlays ? DrivesMenu;
-            entry = (quickshell withDrives).launcherEntries ? drives-menu;
-            udiskie = lib.hasInfix "udiskie" (execStart withDrives "udiskie");
-            udisks = withDrives.services.udisks2.enable;
-          };
-          expected = {
-            item = true;
-            overlay = true;
-            entry = true;
-            udiskie = true;
-            udisks = true;
-          };
-        };
-        # an output's scale reaches niri (and its config.kdl, in the script)
-        testOutputs = {
-          expr = (niri scaledGreeter).outputs;
-          expected.eDP-1.scale = 1.5;
-        };
-        # the copy of the current wallpaper: the user may write it, the login screen read it
-        testWallpaperCopy = {
-          expr = lib.elem "f /var/lib/wallpaper/joni 0644 joni users -" full.systemd.tmpfiles.rules;
-          expected = true;
-        };
       };
-      failed = lib.runTests tests;
 
-      # what ShellData holds on the full host
-      shellData = pkgs.writeText "shell-data.json" (
-        builtins.toJSON (quickshellPackage full).configuration.info
-      );
-      # the tree and the ShellData module of a host's shell
-      tree = c: (quickshellPackage c).passthru.generatedConfigDir;
-      data = c: "${quickshellPackage c}/qml-path-dirs/ShellData/ShellData.qml";
-    in
-    {
       checks.desktop-roles = pkgs.runCommand "check-desktop-roles" { nativeBuildInputs = [ pkgs.jq ]; } (
         if failed == [ ] then
           # what the parts registered ends up in the tree of the wrapper
