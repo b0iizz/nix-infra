@@ -10,10 +10,15 @@
       lock = self.lib.quickshellIpc "lock" "lock";
       # Every sleep locks first, also the lid's, which logind starts without
       # asking the shell: swayidle holds it back until the command is done,
-      # and the lock screen needs a moment to show up.
+      # and the lock screen needs a moment to show up. After the sleep the
+      # lock screen starts the fingerprint reader afresh (LockScreen.qml).
       lockBeforeSleep = pkgs.writeShellApplication {
         name = "lock-before-sleep";
-        text = "exec ${lib.getExe pkgs.swayidle} -w before-sleep ${lib.escapeShellArg "${lib.escapeShellArgs lock}; sleep 1"}";
+        text = lib.concatStringsSep " " [
+          "exec ${lib.getExe pkgs.swayidle} -w"
+          "before-sleep ${lib.escapeShellArg "${lib.escapeShellArgs lock}; sleep 1"}"
+          "after-resume ${lib.escapeShellArg (lib.escapeShellArgs (self.lib.quickshellIpc "lock" "resume"))}"
+        ];
       };
     in
     {

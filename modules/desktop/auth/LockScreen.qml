@@ -51,6 +51,17 @@ Scope {
             if (root.fingerprint)
                 root.startFinger();
         }
+
+        // lock-before-sleep calls this after every sleep: the reader comes
+        // back reset, the conversation from before the sleep may hang, and the
+        // quick failures while it starts up must not use up the retries
+        function resume(): void {
+            if (!sessionLock.locked || !root.fingerprint)
+                return;
+            finger.abort();
+            root.fingerprintRetries = 0;
+            retry.restart();
+        }
     }
 
     PamContext {

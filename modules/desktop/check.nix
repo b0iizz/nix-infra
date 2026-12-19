@@ -586,6 +586,9 @@
 
             # every sleep locks first, the lid's too
             grep -q "before-sleep 'quickshell ipc call lock lock; sleep 1'" ${execStart full "lock-before-sleep"}
+            # and after it the lock screen restarts the reader
+            grep -q "after-resume 'quickshell ipc call lock resume'" ${execStart full "lock-before-sleep"}
+            grep -q 'function resume(): void' $tree/LockScreen.qml
 
             # the drives widget and its menu are in the tree
             dtree=${tree withDrives}
