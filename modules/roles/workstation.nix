@@ -1,6 +1,7 @@
 # What a machine someone sits at needs, whatever compositor it runs: UEFI boot,
 # NetworkManager, removable media, file sharing and the home directories that
-# matter. Nothing in it is specific to a model or a person.
+# matter. Nothing in it is specific to a model or a person; power management
+# on battery is `laptop` (laptop.nix).
 #
 #   roles = [ "workstation" "quickshell" "niri" "greeter" ];
 #
@@ -85,30 +86,5 @@
           ".local/share/nix"
         ];
       };
-    };
-
-  # Power management of a machine on battery.
-  flake.modules.nixos.laptop =
-    { config, lib, ... }:
-    {
-      imports = [ self.modules.nixos.persist ];
-
-      services.power-profiles-daemon.enable = true;
-      services.upower.enable = true;
-
-      # a laptop is not a server: no ssh from the café network
-      services.openssh.openFirewall = lib.mkDefault false;
-
-      # a suspended laptop with an empty battery loses its session, so it
-      # moves to the hibernation image after an hour (where there is one)
-      services.logind.settings.Login.HandleLidSwitch = lib.mkIf (config.boot.resumeDevice != "") (
-        lib.mkDefault "suspend-then-hibernate"
-      );
-      systemd.sleep.settings.Sleep.HibernateDelaySec = lib.mkDefault "1h";
-
-      persist.directories = [
-        "/var/lib/power-profiles-daemon"
-        "/var/lib/upower"
-      ];
     };
 }

@@ -1,9 +1,8 @@
-# Documents, PDFs, printing and scanning. `office` brings the other two along;
-# `printing` and `scanning` alone suit a machine that only needs the hardware.
-# The drivers of a particular printer or scanner belong to the host:
+# Documents and PDFs: LibreOffice, Evince as the PDF viewer, ocrmypdf. It
+# imports `printing` (printing.nix) and `scanning` (scanning.nix), which also
+# work alone on a machine that only needs the hardware.
 #
-#   services.printing.drivers = [ pkgs.epson-escpr2 ];
-#   hardware.sane.extraBackends = [ pkgs.epkowa ];
+#   roles = [ "office" ];
 { self, ... }:
 {
   flake.modules.nixos.office =
@@ -21,26 +20,5 @@
       ];
 
       xdg.mime.defaultApplications."application/pdf" = "org.gnome.Evince.desktop";
-    };
-
-  flake.modules.nixos.printing = {
-    imports = [ self.modules.nixos.persist ];
-
-    services.printing.enable = true;
-    # finds network printers
-    services.avahi = {
-      enable = true;
-      nssmdns4 = true;
-      openFirewall = true;
-    };
-
-    persist.directories = [ "/var/lib/cups" ];
-  };
-
-  flake.modules.nixos.scanning =
-    { pkgs, ... }:
-    {
-      hardware.sane.enable = true;
-      environment.systemPackages = [ pkgs.simple-scan ];
     };
 }
