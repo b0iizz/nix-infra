@@ -1,33 +1,42 @@
-# `perSystem.wrapperModules.<name>`: a wrapper built by nix-wrapper-modules
-# (github:nix-community/nix-wrapper-modules), exposed as `packages.<name>`.
-# The new engine; it lives next to the infuse one (base.nix) until every
-# wrapper is ported (REFACTOR.md, S10).
+# Wrapped programs on nix-wrapper-modules
+# (github:nix-community/nix-wrapper-modules), through its own flake-parts
+# module: `flake.wrappers.<name>` is a wrapper module, built for every system
+# as `packages.<name>`, importable by other wrappers as
+# `self.wrapperModules.<name>`, and installable in NixOS:
 #
-#   perSystem = { pkgs, ... }: {
-#     wrapperModules.hello = { config, pkgs, ... }: {
-#       package = pkgs.hello;
-#       flags."--greeting" = "hi";
-#       constructFiles.conf = { relPath = "etc/hello.conf"; content = "..."; };
-#       env.HELLO_CONFIG = config.constructFiles.conf.path;
-#       persist.directories = [ ".local/share/hello" ];
-#     };
+#   flake.wrappers.hello = { config, wlib, pkgs, ... }: {
+#     imports = [ wlib.modules.default self.modules.wrapper.default ];
+#     package = pkgs.hello;
+#     flags."--greeting" = "hi";
+#     constructFiles.conf = { relPath = "etc/hello.conf"; content = "..."; };
+#     env.HELLO_CONFIG = config.constructFiles.conf.path;
+#     persist.directories = [ ".local/share/hello" ];
 #   };
 #
-# Each one is evaluated with `wlib.modules.default` (env, flags, runShell,
-# runtimePkgs, constructFiles, wrapperVariants, ...; see its docs) and the
-# features every wrapper gets, `flake.modules.wrapper.default` (theme.nix,
-# persist.nix). Wrappers are shell scripts (`wrapperImplementation = "shell"`)
-# unless a module says otherwise, so `$HOME` in `env` stays literal: expand it
-# in `runShell`, or give that entry `esc-fn = wlib.escapeShellArgWithEnv`. `wrapper.override` and `.overrideAttrs` act on the package,
-# `wrapper.wrap { ... }` adds a module to the wrapper itself.
+#   # a role: the option `wrappers.hello` is the wrapper module itself, built
+#   # with the host's pkgs; `enable` installs it
+#   flake.modules.nixos.hello = {
+#     imports = [ self.wrappers.hello.install ];
+#     wrappers.hello = { enable = true; flags."--greeting" = "moin"; };
+#   };
 #
-# `self.lib.wlib` is upstream's lib outside the wrappers, for NixOS options
-# that must merge like a wrapper's (modules/desktop/niri).
+# `wlib.modules.default` (env, flags, runShell, runtimePkgs, constructFiles,
+# wrapperVariants, ...) comes with upstream's program modules
+# (`wlib.wrapperModules.<x>`); a module of our own imports it. Every wrapper
+# imports `self.modules.wrapper.default`: theme.nix, persist.nix and the
+# defaults below. Its parts carry a `key`, as a variant imports its base
+# wrapper and so the defaults twice.
+#
+# Wrappers are shell scripts (`wrapperImplementation = "shell"`), so `$HOME`
+# in `env` stays literal: expand it in `runShell`, or give that entry
+# `esc-fn = wlib.escapeShellArgWithEnv`. `wrapper.override` and
+# `.overrideAttrs` act on the package (`overrides`), `wrapper.wrap { ... }`
+# adds a module to the wrapper itself.
+#
+# `.install` declares no `key`: import it in one aspect only, or in one that
+# has a key (a second import declares `wrappers.<name>` twice).
 {
   withInputs,
-  self,
-  lib,
-  flake-parts-lib,
   ...
 }:
 withInputs
@@ -38,38 +47,15 @@ withInputs
     };
   }
   (
-    { inputs, ... }:
-    let
-      wlib = inputs.nix-wrapper-modules.lib;
-    in
+    { inputs, lib, ... }:
     {
-      config.flake.lib.wlib = wlib;
+      imports = [ inputs.nix-wrapper-modules.flakeModules.wrappers ];
 
-      options.perSystem = flake-parts-lib.mkPerSystemOption {
-        options.wrapperModules = lib.mkOption {
-          type = lib.types.lazyAttrsOf lib.types.deferredModule;
-          default = { };
-          description = "Wrapper name to its nix-wrapper-modules module.";
-        };
+      flake.modules.wrapper.default = {
+        key = "modules/wrappers/modules.nix#default";
+        wrapperImplementation = lib.mkDefault "shell";
+        # every output mirrored would fetch `debug` to build
+        outputs = lib.mkDefault [ "out" ];
       };
-
-      config.perSystem =
-        { config, pkgs, ... }:
-        {
-          packages = lib.mapAttrs (
-            _: module:
-            wlib.evalPackage [
-              wlib.modules.default
-              self.modules.wrapper.default
-              {
-                inherit pkgs;
-                wrapperImplementation = lib.mkDefault "shell";
-                # as the old engine: every output mirrored would fetch `debug` to build
-                outputs = lib.mkDefault [ "out" ];
-              }
-              module
-            ]
-          ) config.wrapperModules;
-        };
     }
   )

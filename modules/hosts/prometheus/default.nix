@@ -108,9 +108,11 @@ withInputs
           (
             { pkgs, ... }:
             {
+              imports = [ self.wrappers.spotify-player.install ];
+
               # 188/120, a logical 1440x960: 2256x1504 divides into it
               # exactly, which 1.5 would not
-              niri.settings.outputs.eDP-1.scale = 1.566667;
+              wrappers.niri.settings.outputs.eDP-1.scale = 1.566667;
 
               # the printer and the scanner at home (epkowa is unfree)
               services.printing.drivers = with pkgs; [
@@ -120,13 +122,12 @@ withInputs
               hardware.sane.extraBackends = [ pkgs.epkowa ];
               nixpkgs.config.allowUnfree = true;
 
-              environment.systemPackages = [
-                self.packages.${pkgs.stdenv.hostPlatform.system}.spotify-player
-              ]
-              ++ (with pkgs; [
+              wrappers.spotify-player.enable = true;
+
+              environment.systemPackages = with pkgs; [
                 eduvpn-client
                 gnome-network-displays
-              ]);
+              ];
             }
           )
           (

@@ -8,13 +8,13 @@
 #   ,     <Leader>
 #
 # ö and ä remap, so they reach the [x/]x mappings Neovim and plugins define.
-# Extends `wrappers.neovim` (default.nix) after its own definition.
+# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 {
   perSystem =
     { pkgs, config, ... }:
     {
-      wrappers.neovim = lib.mkAfter [
+      legacyWrappers.neovim = lib.mkAfter [
         {
           passthru.settings.init = old: ''
             ${old}

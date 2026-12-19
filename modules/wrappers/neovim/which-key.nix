@@ -5,13 +5,13 @@
 #
 # Icons come from mini.icons (the theme font is a Nerd Font), set up at startup
 # because which-key looks for it only once it is loaded.
-# Extends `wrappers.neovim` (default.nix) after its own definition.
+# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 {
   perSystem =
     { pkgs, config, ... }:
     {
-      wrappers.neovim = lib.mkAfter [
+      legacyWrappers.neovim = lib.mkAfter [
         {
           passthru.settings.plugins.mini-icons = _: {
             package = pkgs.vimPlugins.mini-icons;

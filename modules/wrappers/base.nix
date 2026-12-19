@@ -1,6 +1,8 @@
-# `perSystem.wrappers.<name>`: an ordered list of extensions (see
+# `perSystem.legacyWrappers.<name>`: an ordered list of extensions (see
 # modules/lib/wrappers.nix) applied to a base wrapper derivation, exposed as
-# `packages.<name>`.
+# `packages.<name>`. The infuse engine, only neovim's until REFACTOR.md S10;
+# it is not `perSystem.wrappers`, which upstream's flake-parts module owns
+# (modules/wrappers/modules.nix).
 #
 # Several modules may extend the same wrapper. Lists are concatenated, so use
 # `self.lib.wrappers.program` (mkOrder 100) for a program's own definition and
@@ -21,7 +23,7 @@
 }:
 {
   options.perSystem = flake-parts-lib.mkPerSystemOption {
-    options.wrappers = lib.mkOption {
+    options.legacyWrappers = lib.mkOption {
       type = lib.types.lazyAttrsOf (lib.types.listOf lib.types.raw);
       default = { };
       description = "Wrapper name to ordered list of extensions.";
@@ -43,6 +45,6 @@
           config.wrapperExtensions
           exts
         ]
-      ) config.wrappers;
+      ) config.legacyWrappers;
     };
 }

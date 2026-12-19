@@ -1,5 +1,5 @@
 # Quickshell, wrapped with nix-wrapper-modules' own quickshell module
-# (`wlib.wrapperModules.quickshell`, new engine: modules/wrappers/modules.nix),
+# (`wlib.wrapperModules.quickshell`, modules/wrappers/modules.nix),
 # started with `--path` on a static QML tree. Nix hands the QML only data:
 #
 #   components.<Name>   a file of the tree, `<Name>.qml` (QML text)
@@ -29,53 +29,52 @@ let
   text = q: if builtins.isPath q then builtins.readFile q else q;
 in
 {
-  perSystem =
-    { pkgs, ... }:
+  flake.wrappers.quickshell =
     {
-      wrapperModules.quickshell =
-        { config, wlib, ... }:
-        {
-          imports = [ wlib.wrapperModules.quickshell ];
+      config,
+      wlib,
+      pkgs,
+      ...
+    }:
+    {
+      imports = [
+        wlib.wrapperModules.quickshell
+        self.modules.wrapper.default
+      ];
 
-          package = pkgs.quickshell;
-          # ponytail: its QML2_IMPORT_PATH reaches what the launcher starts;
-          # harmless unless a program imports a module named ShellData
-          infoModuleName = "ShellData";
-          configFile = text ./Shell.qml;
-          components = lib.mapAttrs (_: text) {
-            Bar = ./Bar.qml;
-            Theme = ./Theme.qml;
-            Launcher = ../launcher/Launcher.qml;
-            # the greeter's entry point (modules/desktop/greeter)
-            Greeter = ../greeter/Greeter.qml;
-          };
-          info = {
-            inherit (config) theme;
-            bar = [ ];
-            overlays = [ ];
-            launcherEntries = [ ];
-          };
-        };
+      package = pkgs.quickshell;
+      # ponytail: its QML2_IMPORT_PATH reaches what the launcher starts;
+      # harmless unless a program imports a module named ShellData
+      infoModuleName = "ShellData";
+      configFile = text ./Shell.qml;
+      components = lib.mapAttrs (_: text) {
+        Bar = ./Bar.qml;
+        Theme = ./Theme.qml;
+        Launcher = ../launcher/Launcher.qml;
+        # the greeter's entry point (modules/desktop/greeter)
+        Greeter = ../greeter/Greeter.qml;
+      };
+      info = {
+        inherit (config) theme;
+        bar = [ ];
+        overlays = [ ];
+        launcherEntries = [ ];
+      };
     };
 
   # The shell of the `desktop` aspect (modules/desktop/options.nix): takes what
-  # the host's modules registered in `desktop.*` and runs as the user unit
-  # `quickshell`. The launcher's bind is in modules/desktop/launcher.
+  # the host's modules registered in `desktop.*` into `wrappers.quickshell`
+  # (installed through `.install`) and runs it as the user unit `quickshell`.
+  # The greeter starts the same tree at Greeter.qml (modules/desktop/greeter).
+  # The launcher's bind is in modules/desktop/launcher.
   flake.modules.nixos.desktop =
-    { config, pkgs, ... }:
+    { config, ... }:
     let
       d = config.desktop;
       items = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
         lib.mapAttrsToList (name: i: i // { inherit name; }) d.bar.items
       );
-      quickshell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell.wrap {
-        components = lib.mapAttrs (_: c: text c.qml) (d.bar.items // d.overlays // d.components);
-        info = d.data // {
-          bar = map (i: { inherit (i) name position; }) items;
-          overlays = lib.attrNames d.overlays;
-          launcherEntries = lib.attrValues d.launcher.entries;
-        };
-      };
+      quickshell = config.wrappers.quickshell.wrapper;
       # the tree's own files would be merged with a part of the same name
       badNames = lib.filter (
         n:
@@ -91,24 +90,25 @@ in
     {
       key = "modules/desktop/shell/quickshell.nix";
 
-      # the greeter starts the same tree at Greeter.qml (modules/desktop/greeter)
-      options.desktop.shell = lib.mkOption {
-        type = lib.types.package;
-        readOnly = true;
-        internal = true;
-        default = quickshell;
-        description = "The host's shell, the wrapper with its tree and ShellData.";
-      };
+      imports = [ self.wrappers.quickshell.install ];
 
       config = {
+        wrappers.quickshell = {
+          enable = true;
+          components = lib.mapAttrs (_: c: text c.qml) (d.bar.items // d.overlays // d.components);
+          info = d.data // {
+            bar = map (i: { inherit (i) name position; }) items;
+            overlays = lib.attrNames d.overlays;
+            launcherEntries = lib.attrValues d.launcher.entries;
+          };
+        };
+
         assertions = [
           {
             assertion = badNames == [ ];
             message = "quickshell: bar items, overlays and components are QML types and need a capitalised name other than Bar, Theme, Launcher and Greeter: ${toString badNames}";
           }
         ];
-
-        environment.systemPackages = [ quickshell ];
 
         systemd.user.services.quickshell = lib.mkMerge [
           (self.lib.sessionService (lib.getExe quickshell))

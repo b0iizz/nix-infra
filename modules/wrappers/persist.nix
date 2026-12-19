@@ -6,14 +6,16 @@
 # Only read on hosts with `disko-root-impermanence` (modules/impermanence.nix),
 # which keeps them for every user that has the wrapper installed.
 #
-# The new engine (modules.nix): the options `persist.directories` and
-# `persist.files` of every wrapper module, handed on as the same
-# `passthru.persist`. Both engines until REFACTOR.md S10.
+# Wrappers on nix-wrapper-modules (modules.nix): the options
+# `persist.directories` and `persist.files`, from
+# `self.modules.wrapper.default`, handed on as the same `passthru.persist`.
+# The infuse engine (neovim) sets `passthru.persist` itself until REFACTOR.md S10.
 { lib, ... }:
 {
   flake.modules.wrapper.default =
     { config, ... }:
     {
+      key = "modules/wrappers/persist.nix";
       options.persist = lib.genAttrs [ "directories" "files" ] (
         _:
         lib.mkOption {

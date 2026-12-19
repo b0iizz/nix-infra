@@ -10,7 +10,7 @@
 #   marksman   Markdown: completion and go-to for links and headings,
 #              references, rename, broken-link diagnostics
 #
-# Extends `wrappers.neovim` (default.nix) after its own definition.
+# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 let
   inherit (lib.generators) mkLuaInline;
@@ -25,7 +25,7 @@ in
   perSystem =
     { pkgs, ... }:
     {
-      wrappers.neovim = lib.mkAfter [
+      legacyWrappers.neovim = lib.mkAfter [
         {
           passthru.settings.lsp = {
             nixd = _: {

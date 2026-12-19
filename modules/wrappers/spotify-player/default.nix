@@ -1,4 +1,4 @@
-# spotify-player, wrapped (new engine, modules/wrappers/modules.nix): its config
+# spotify-player, wrapped (modules/wrappers/modules.nix): its config
 # folder rendered from these options and passed with `--config-folder`.
 #
 #   app                  app.toml; starts from the defaults in ./app.toml, each
@@ -17,7 +17,12 @@
 # `spotify-player-default` is the program as is, `spotify-player` adds the
 # personal layer; `.wrap { ... }` changes either. `checks.spotify-player`
 # reads both variants' files and the personal wrapper.
-{ lib, config, ... }:
+{
+  self,
+  lib,
+  config,
+  ...
+}:
 let
   inherit (config) theme;
 
@@ -81,6 +86,11 @@ let
       };
     in
     {
+      imports = [
+        wlib.modules.default
+        self.modules.wrapper.default
+      ];
+
       options = {
         app = lib.mkOption { type = wlib.types.tomlValue; };
         keymap = lib.mkOption {
@@ -102,7 +112,7 @@ let
       };
 
       config = {
-        package = pkgs.spotify-player;
+        package = lib.mkDefault pkgs.spotify-player;
         app = lib.mapAttrsRecursive (_: lib.mkDefault) defaultApp;
         # the folder holds only the files that differ from spotify-player's defaults
         constructFiles = {
@@ -120,7 +130,7 @@ let
     };
 
   personal = {
-    imports = [ program ];
+    imports = [ self.wrapperModules.spotify-player-default ];
     # the login credentials are cached here
     persist.directories = [ ".cache/spotify-player" ];
     forceSixelAlacritty = true;
@@ -219,12 +229,12 @@ let
   };
 in
 {
+  flake.wrappers.spotify-player-default = program;
+  flake.wrappers.spotify-player = personal;
+
   perSystem =
     { config, pkgs, ... }:
     {
-      wrapperModules.spotify-player-default = program;
-      wrapperModules.spotify-player = personal;
-
       checks.spotify-player =
         let
           files = p: p.configuration.constructFiles;

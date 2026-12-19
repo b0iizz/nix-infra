@@ -5,8 +5,8 @@
 #
 #   shell/          the quickshell wrapper, Shell.qml, Bar.qml, Theme.qml, and
 #                   check.nix (`checks.desktop-roles`, the shared test hosts)
-#   niri/           the compositor; declares `niri.settings`, which the
-#                   features write to directly
+#   niri/           the compositor; installs its wrapper as `wrappers.niri`, whose
+#                   `settings` the features write to directly
 #   launcher/  bar/  power/  auth/  wallpaper/  notifications/
 #   session/        what every session needs, GTK and Qt themes
 #   greeter/  drives/   aspects of their own

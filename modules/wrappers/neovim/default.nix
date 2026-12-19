@@ -177,7 +177,7 @@ in
   perSystem =
     { pkgs, config, ... }:
     {
-      wrappers.neovim = w.program (program pkgs);
+      legacyWrappers.neovim = w.program (program pkgs);
 
       # A lazy plugin loads on its trigger, an eager one's config can require
       # its dependencies, the theme colors reach the highlight groups, the

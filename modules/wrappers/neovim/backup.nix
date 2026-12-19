@@ -8,13 +8,13 @@
 # The trailing // makes the file name the full path, so same-named files from
 # different directories don't collide. Nothing is ever deleted: prune the
 # directories by hand when they grow.
-# Extends `wrappers.neovim` (default.nix) after its own definition.
+# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 {
   perSystem =
     { pkgs, config, ... }:
     {
-      wrappers.neovim = lib.mkAfter [
+      legacyWrappers.neovim = lib.mkAfter [
         {
           passthru.settings.init = old: ''
             ${old}

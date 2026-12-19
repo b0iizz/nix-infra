@@ -6,7 +6,10 @@
   flake.modules.nixos.gaming =
     { pkgs, ... }:
     {
-      imports = [ self.modules.nixos.persist ];
+      imports = [
+        self.modules.nixos.persist
+        self.wrappers.prismlauncher.install
+      ];
 
       nixpkgs.config.allowUnfree = lib.mkDefault true;
 
@@ -20,7 +23,7 @@
         });
       };
 
-      environment.systemPackages = [ self.packages.${pkgs.stdenv.hostPlatform.system}.prismlauncher ];
+      wrappers.prismlauncher.enable = true;
 
       persist.home.directories = [
         ".steam"

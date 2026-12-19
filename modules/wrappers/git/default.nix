@@ -1,4 +1,4 @@
-# git, wrapped (new engine, modules/wrappers/modules.nix): defaults that apply
+# git, wrapped (modules/wrappers/modules.nix): defaults that apply
 # to every user, and the state git keeps in the home directory.
 #
 #   settings   git config options (nested attrs, as in a gitconfig), merged
@@ -27,36 +27,47 @@ let
   inherit (config) theme;
 in
 {
+  flake.wrappers.git =
+    {
+      config,
+      wlib,
+      pkgs,
+      ...
+    }:
+    {
+      imports = [
+        wlib.modules.default
+        self.modules.wrapper.default
+      ];
+
+      options.settings = lib.mkOption {
+        inherit (pkgs.formats.gitIni { }) type;
+        default = { };
+      };
+
+      config = {
+        package = lib.mkDefault pkgs.git;
+        settings = {
+          init.defaultBranch = lib.mkDefault "main";
+          pull.ff = lib.mkDefault "only";
+        };
+        constructFiles.gitconfig = {
+          relPath = "etc/gitconfig";
+          content = ''
+            ${lib.generators.toGitINI config.settings}
+            [include]
+            	path = /etc/gitconfig
+          '';
+        };
+        env.GIT_CONFIG_SYSTEM = config.constructFiles.gitconfig.path;
+        runShell = [ ''export GIT_CONFIG_GLOBAL="''${XDG_CONFIG_HOME:-$HOME/.config}/git/config"'' ];
+        persist.directories = [ ".config/git" ];
+      };
+    };
+
   perSystem =
     { config, pkgs, ... }:
     {
-      wrapperModules.git =
-        { config, ... }:
-        {
-          options.settings = lib.mkOption {
-            inherit (pkgs.formats.gitIni { }) type;
-            default = { };
-          };
-
-          config = {
-            package = pkgs.git;
-            settings = {
-              init.defaultBranch = lib.mkDefault "main";
-              pull.ff = lib.mkDefault "only";
-            };
-            constructFiles.gitconfig = {
-              relPath = "etc/gitconfig";
-              content = ''
-                ${lib.generators.toGitINI config.settings}
-                [include]
-                	path = /etc/gitconfig
-              '';
-            };
-            env.GIT_CONFIG_SYSTEM = config.constructFiles.gitconfig.path;
-            runShell = [ ''export GIT_CONFIG_GLOBAL="''${XDG_CONFIG_HOME:-$HOME/.config}/git/config"'' ];
-            persist.directories = [ ".config/git" ];
-          };
-        };
 
       checks.git =
         let

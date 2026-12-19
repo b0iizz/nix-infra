@@ -7,7 +7,7 @@
 #   <Leader>hd      diff the file against the index
 #
 # It runs `git`, which the wrapper appends to PATH (runtimeDeps).
-# Extends `wrappers.neovim` (default.nix) after its own definition.
+# Extends `legacyWrappers.neovim` (default.nix) after its own definition.
 { lib, ... }:
 let
   inherit (lib.generators) mkLuaInline;
@@ -22,7 +22,7 @@ in
   perSystem =
     { pkgs, config, ... }:
     {
-      wrappers.neovim = lib.mkAfter [
+      legacyWrappers.neovim = lib.mkAfter [
         {
           passthru.settings.plugins.gitsigns = _: {
             package = pkgs.vimPlugins.gitsigns-nvim.overrideAttrs (old: {

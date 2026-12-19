@@ -18,9 +18,10 @@
 #
 # `self.lib.theme.hash colors` prefixes every color with `#`.
 #
-# The new engine (modules.nix) gets the same copy as the option `theme` of
-# every wrapper module, with each leaf a default, so `theme.colors.base05 =
-# "123456"` replaces one color. Both engines read it until REFACTOR.md S10.
+# Wrappers on nix-wrapper-modules (modules.nix) get the same copy as the
+# option `theme`, from `self.modules.wrapper.default`, with each leaf a
+# default, so `theme.colors.base05 = "123456"` replaces one color. The infuse
+# engine (neovim) reads `passthru.theme` until REFACTOR.md S10.
 { lib, config, ... }:
 let
   inherit (lib) mkOption types;
@@ -91,6 +92,7 @@ in
   config.perSystem.wrapperExtensions = lib.mkOrder 90 [ { passthru.theme = _: config.theme; } ];
 
   config.flake.modules.wrapper.default = {
+    key = "modules/wrappers/theme.nix";
     options.theme = mkOption { type = types.anything; };
     config.theme = lib.mapAttrsRecursive (_: lib.mkDefault) config.theme;
   };

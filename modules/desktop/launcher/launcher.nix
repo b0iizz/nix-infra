@@ -8,7 +8,7 @@
   flake.modules.nixos.desktop = {
     key = "modules/desktop/launcher/launcher.nix";
 
-    niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
+    wrappers.niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
     xdg.terminal-exec.enable = true;
   };
 

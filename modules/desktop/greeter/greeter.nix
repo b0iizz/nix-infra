@@ -11,7 +11,7 @@
 #                      (`programs.niri.package`), so logging in starts niri
 #                      with its config, no session file involved
 #
-# cage takes no scale, so the role sets the scales of `niri.settings.outputs` through wlr-randr
+# cage takes no scale, so the role sets the scales of `wrappers.niri.settings.outputs` through wlr-randr
 # before the greeter starts, for the same size as in the session.
 #
 # The screen is the lock screen's: Greeter.qml uses AuthView and AuthForm
@@ -30,14 +30,14 @@
       # nothing in `desktop.data` may be called users or session: the lists would merge
       users = lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
       session = [ (lib.getExe' config.programs.niri.package "niri-session") ];
-      greeter = config.desktop.shell.wrap (
+      greeter = config.wrappers.quickshell.wrapper.wrap (
         { config, ... }:
         {
           flags."--path" = lib.mkForce "${config.configDir}/Greeter.qml";
           info = { inherit users session; };
         }
       );
-      scaled = lib.filterAttrs (_: o: o ? scale) (config.niri.settings.outputs or { });
+      scaled = lib.filterAttrs (_: o: o ? scale) (config.wrappers.niri.settings.outputs or { });
       # ponytail: set once at start, a screen plugged in at the login screen keeps cage's guess
       scale = pkgs.writeShellApplication {
         name = "greeter-scale";

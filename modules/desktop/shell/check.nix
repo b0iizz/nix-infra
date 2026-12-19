@@ -79,7 +79,7 @@
         "desktop"
         "drives"
       ];
-      scaledGreeter = hostWith { niri.settings.outputs.eDP-1.scale = 1.5; } [
+      scaledGreeter = hostWith { wrappers.niri.settings.outputs.eDP-1.scale = 1.5; } [
         "desktop"
         "greeter"
       ];
@@ -114,7 +114,7 @@
       ];
       unit = c: name: c.systemd.user.services.${name};
       execStart = c: name: (unit c name).serviceConfig.ExecStart;
-      quickshellPackage = c: c.desktop.shell;
+      quickshellPackage = c: c.wrappers.quickshell.wrapper;
       # what the host registered for the shell; the script below reads the tree
       quickshell = c: {
         barItems = c.desktop.bar.items;

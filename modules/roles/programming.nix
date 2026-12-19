@@ -5,16 +5,20 @@
 { self, lib, ... }:
 {
   flake.modules.nixos.programming =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     {
-      imports = [ self.modules.nixos.persist ];
+      imports = [
+        self.modules.nixos.persist
+        self.wrappers.git.install
+      ];
 
       nixpkgs.config.allowUnfree = lib.mkDefault true;
 
-      # the wrapper (modules/wrappers/git): defaults, and ~/.config/git kept
+      # the wrapper (modules/wrappers/git): defaults, and ~/.config/git kept;
+      # `programs.git` installs it
       programs.git = {
         enable = true;
-        package = lib.mkDefault self.packages.${pkgs.stdenv.hostPlatform.system}.git;
+        package = lib.mkDefault config.wrappers.git.wrapper;
       };
       programs.nix-ld.enable = true;
       environment.systemPackages = [

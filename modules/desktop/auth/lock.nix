@@ -36,7 +36,7 @@
 
       desktop.overlays.LockScreen.qml = ./LockScreen.qml;
 
-      niri.settings.binds."Mod+Shift+L".spawn = lock;
+      wrappers.niri.settings.binds."Mod+Shift+L".spawn = lock;
 
       systemd.user.services.lock-before-sleep = self.lib.sessionService (lib.getExe lockBeforeSleep);
 
