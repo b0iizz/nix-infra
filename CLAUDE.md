@@ -18,11 +18,12 @@ A Nix flake for a small NixOS fleet: hosts, disk layouts, users, secrets, a Quic
 - No plaintext secret in the repo. Secrets go through agenix-rekey. Commands that need the FIDO2 token (`agenix rekey -a`, `agenix generate`, `agenix edit`, `host-keys show|export|deploy`, and any ssh to atlas or phoebe, `deploy plan` included) are the user's: suggest `! agenix rekey -a` instead of running them.
 - Once a host is installed from this repo, changing its `disko-layouts.*` (layout, swap, LUKS) means reinstalling it. Say so before changing them.
 - `flake.nix` is generated: declare an input with `withInputs` in the module that needs it, then run `nix run .#write-flake`.
-- Work on a branch or worktree, never on `main`. Do not push changes, give the user the merge command.
 
 ## Current state (2026-10-11)
 
 Re-check before relying on it:
+
+- A refactor over several sessions is under way (since 2026-12-19): `REFACTOR.md` has the plan, the progress and what earlier sessions found. Read it before working on wrappers, the desktop, roles or users.
 
 - Three hosts, all installed from this repo, so changing any `disko-layouts.*` means reinstalling that host:
   - `prometheus` (Framework 13, this laptop, `uname -n`): btrfs and swap as LVM volumes in one LUKS volume (`lsblk -f`). No `deploy.targetHosts`, so `deploy` and `host-keys deploy` for it run locally, on the running system.
