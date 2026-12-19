@@ -1,31 +1,30 @@
-# Firefox and LibreWolf, wrapped: nixpkgs' own `wrapFirefox` package, with
-# policies, autoconfig prefs and extensions rendered from `passthru.settings`.
+# Firefox and LibreWolf, wrapped (new engine, modules/wrappers/modules.nix):
+# nixpkgs' own `wrapFirefox` package, with policies, autoconfig prefs and
+# extensions from these options.
 #
-#   settings.browser     the package to customise, `pkgs.librewolf` or
-#                        `pkgs.firefox`. It has to be the *wrapped* package:
-#                        `pkgs.librewolf` hands the unwrapped one's
-#                        librewolf.cfg and policies.json to `wrapFirefox`
-#                        (`extraPrefsFiles`, `extraPoliciesFiles`), and calling
-#                        `wrapFirefox librewolf-unwrapped` yourself drops both.
-#                        Without them LibreWolf 157 cannot even initialise its
-#                        search service ("Failed to get engine data from Remote
-#                        Settings"): its Remote Settings allow-list is a pref in
-#                        librewolf.cfg.
-#   settings.policies    enterprise policies (policies.json), merged over the
-#                        ones the browser ships with
-#   settings.extraPrefs  autoconfig (mozilla.cfg) appended to the browser's own
-#   settings.extensions  `fetchFirefoxAddon` packages installed declaratively,
-#                        or null for none (and manual installs stay allowed).
-#                        Only for LibreWolf: Firefox enforces addon signatures
-#                        and refuses them. A list, even an empty one, also
-#                        blocks manual installs.
+#   policies              enterprise policies (policies.json), merged over the
+#                         ones the browser ships with
+#   extraPrefs            autoconfig (mozilla.cfg) appended to the browser's own
+#   extensions            `fetchFirefoxAddon` packages installed declaratively,
+#                         or null for none (and manual installs stay allowed).
+#                         Only for LibreWolf: Firefox enforces addon signatures
+#                         and refuses them. A list, even an empty one, also
+#                         blocks manual installs.
+#   nativeMessagingHosts  programs the extensions talk to
 #
-# The result of `wrapFirefox` is a finished wrapper already, so the generic
-# wrapper does not wrap it again (`wrapper.exes = [ ]`); `wrapper.env` and
-# friends therefore have no effect unless `exes` is set.
+# The browser package is `pkgs.librewolf` or `pkgs.firefox` (`program`'s
+# argument). It has to be the *wrapped* package: `pkgs.librewolf` hands the
+# unwrapped one's librewolf.cfg and policies.json to `wrapFirefox`
+# (`extraPrefsFiles`, `extraPoliciesFiles`), and calling `wrapFirefox
+# librewolf-unwrapped` yourself drops both. Without them LibreWolf 157 cannot
+# even initialise its search service ("Failed to get engine data from Remote
+# Settings"): its Remote Settings allow-list is a pref in librewolf.cfg.
 #
-# `.override` and `.overrideAttrs` of the wrapper act on the browser package (see
-# modules/lib/wrappers.nix), so it works as `programs.firefox.package`. That
+# The result of `wrapFirefox` is a finished wrapper already; ours adds a
+# second, empty shell layer around its binary, which costs nothing.
+#
+# `.override` and `.overrideAttrs` of the wrapper act on the browser package
+# (S3 Findings in REFACTOR.md), so it works as `programs.firefox.package`. That
 # module's /etc/firefox/policies file shadows the wrapper's own policies on
 # Firefox, which `flake.modules.nixos.firefox` takes care of. LibreWolf is
 # installed by `flake.modules.nixos.librewolf`.
@@ -36,62 +35,64 @@
   ...
 }:
 let
-  w = self.lib.wrappers;
-
-  program = browser: [
-    {
-      passthru.settings = {
-        browser = _: browser;
-        policies = _: { };
-        extraPrefs = _: "";
-        extensions = _: null;
-        nativeMessagingHosts = _: [ ];
-      };
-      passthru.wrapper.exes = _: [ ];
-    }
-    (
-      final:
-      let
-        s = final.passthru.settings;
-        t = final.passthru.theme;
-        dark = t.polarity == "dark";
-        # Fonts and color scheme from `passthru.theme`, before `settings.extraPrefs`.
-        themePrefs = ''
-          defaultPref("font.name.monospace.x-western", ${builtins.toJSON t.fonts.monospace});
-          defaultPref("font.name.sans-serif.x-western", ${builtins.toJSON t.fonts.sansSerif});
-          defaultPref("font.name.serif.x-western", ${builtins.toJSON t.fonts.serif});
-          defaultPref("browser.theme.toolbar-theme", ${if dark then "0" else "1"});
-          defaultPref("browser.theme.content-theme", ${if dark then "0" else "1"});
-          defaultPref("layout.css.prefers-color-scheme.content-override", ${if dark then "0" else "1"});
-        '';
-        package = s.browser.override (
-          {
-            extraPolicies = s.policies;
-            extraPrefs = themePrefs + s.extraPrefs;
-          }
-          // lib.optionalAttrs (s.extensions != null) { nixExtensions = s.extensions; }
-          // lib.optionalAttrs (s.nativeMessagingHosts != [ ]) {
-            nativeMessagingHosts = s.nativeMessagingHosts;
-          }
-        );
-      in
-      {
-        passthru.package.__assign = package;
-        meta.__assign = package.meta or { };
-      }
-    )
-  ];
-
-  personal =
-    final:
+  program =
+    browser:
+    { config, lib, ... }:
     let
-      c = final.passthru.theme.colors;
-      # DuckDuckGo's own theme parameters, filled from `passthru.theme`
-      ddgUrl = "https://duckduckgo.com/?kaj=m&kbg=-1&kbe=0&kbi=1&kbj=1&kp=-2&kav=1&k1=-1&kt=${lib.escapeURL final.passthru.theme.fonts.monospace}&kae=d&k7=${c.base00}&kj=${c.base01}&k9=${c.base05}&kaa=${c.base04}&k8=${c.base05}&kx=${c.base05}&k21=${c.base01}&q={searchTerms}";
+      t = config.theme;
+      dark = t.polarity == "dark";
+      # Fonts and color scheme from `theme`, before `extraPrefs`.
+      themePrefs = ''
+        defaultPref("font.name.monospace.x-western", ${builtins.toJSON t.fonts.monospace});
+        defaultPref("font.name.sans-serif.x-western", ${builtins.toJSON t.fonts.sansSerif});
+        defaultPref("font.name.serif.x-western", ${builtins.toJSON t.fonts.serif});
+        defaultPref("browser.theme.toolbar-theme", ${if dark then "0" else "1"});
+        defaultPref("browser.theme.content-theme", ${if dark then "0" else "1"});
+        defaultPref("layout.css.prefers-color-scheme.content-override", ${if dark then "0" else "1"});
+      '';
     in
     {
-      passthru.settings = {
-        policies = _: {
+      options = {
+        policies = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = { };
+        };
+        extraPrefs = lib.mkOption {
+          type = lib.types.lines;
+          default = "";
+        };
+        extensions = lib.mkOption {
+          type = lib.types.nullOr (lib.types.listOf lib.types.package);
+          default = null;
+        };
+        nativeMessagingHosts = lib.mkOption {
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+        };
+      };
+
+      config.package = browser.override (
+        {
+          extraPolicies = config.policies;
+          extraPrefs = themePrefs + config.extraPrefs;
+        }
+        // lib.optionalAttrs (config.extensions != null) { nixExtensions = config.extensions; }
+        // lib.optionalAttrs (config.nativeMessagingHosts != [ ]) {
+          inherit (config) nativeMessagingHosts;
+        }
+      );
+    };
+
+  personal =
+    { config, ... }:
+    let
+      c = config.theme.colors;
+      # DuckDuckGo's own theme parameters, filled from `theme`
+      ddgUrl = "https://duckduckgo.com/?kaj=m&kbg=-1&kbe=0&kbi=1&kbj=1&kp=-2&kav=1&k1=-1&kt=${lib.escapeURL config.theme.fonts.monospace}&kae=d&k7=${c.base00}&kj=${c.base01}&k9=${c.base05}&kaa=${c.base04}&k8=${c.base05}&kx=${c.base05}&k21=${c.base01}&q={searchTerms}";
+    in
+    {
+      config = {
+        policies = {
           DisableAppUpdate = true;
           ExtensionUpdate = true;
 
@@ -250,7 +251,7 @@ let
           InstallAddonsPermission.Default = false;
         };
 
-        extraPrefs = _: ''
+        extraPrefs = ''
           // Show more ssl cert infos
           lockPref("security.identityblock.show_extended_validation", true);
 
@@ -266,12 +267,12 @@ let
     };
 
   # Declarative extensions: other modules add theirs with
-  #   passthru.settings.extensions = old: old ++ [ (pkgs.fetchFirefoxAddon { ... }) ];
+  #   extensions = [ (pkgs.fetchFirefoxAddon { ... }) ];
   # uBlock Origin needs no entry: LibreWolf's policies.json installs it.
   librewolf = {
-    passthru.settings.extensions.__assign = [ ];
+    extensions = [ ];
     # the profile is in ~/.config/librewolf (XDG), ~/.librewolf stays empty
-    passthru.persist.directories.__append = [ ".config/librewolf" ];
+    persist.directories = [ ".config/librewolf" ];
   };
 in
 {
@@ -311,7 +312,7 @@ in
           librewolfOf =
             c:
             lib.findFirst (
-              p: (p.passthru.wrapperName or null) == "librewolf"
+              p: (p.configuration.binName or null) == "librewolf"
             ) null c.environment.systemPackages;
           wrapper = librewolfOf c;
           # a role that brings a native host but no extension
@@ -329,15 +330,15 @@ in
               ];
             };
             testLibrewolf = {
-              expr = lib.attrNames wrapper.passthru.settings.policies.ExtensionSettings;
+              expr = lib.attrNames wrapper.configuration.policies.ExtensionSettings;
               expected = [ "*" ] ++ ids;
             };
             testNativeHost = {
-              expr = map (h: h.pname) wrapper.passthru.settings.nativeMessagingHosts;
+              expr = map (h: h.pname) wrapper.configuration.nativeMessagingHosts;
               expected = [ "keepassxc" ];
             };
             testNativeHostOnly = {
-              expr = map (h: h.pname) hostOnly.passthru.settings.nativeMessagingHosts;
+              expr = map (h: h.pname) hostOnly.configuration.nativeMessagingHosts;
               expected = [ "hello" ];
             };
           };
@@ -347,12 +348,12 @@ in
             # wrapFirefox merges the policies with `//`: what it built must
             # still block manual installs and keep uBlock Origin
             ''
-              policies=${wrapper.passthru.package}/lib/librewolf/distribution/policies.json
+              policies=${wrapper.configuration.package}/lib/librewolf/distribution/policies.json
               jq -e '.policies.ExtensionSettings
                 | .["*"].installation_mode == "blocked"
                   and has("uBlock0@raymondhill.net")
                   and has("keepassxc-browser@keepassxc.org")' $policies
-              grep -q keepassxc ${wrapper.passthru.package}/bin/librewolf
+              grep -q keepassxc ${wrapper.configuration.package}/bin/librewolf
               f=${c.programs.niri.package.configuration.constructFiles.generatedConfig.outPath}
               grep -q librewolf $f
               if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
@@ -362,19 +363,15 @@ in
             "echo ${lib.escapeShellArg (lib.generators.toPretty { } failed)} >&2; exit 1"
         );
 
-      wrappers.librewolf = lib.mkMerge [
-        (w.program (program pkgs.librewolf))
-        (lib.mkAfter [
-          personal
-          librewolf
-        ])
+      wrapperModules.librewolf.imports = [
+        (program pkgs.librewolf)
+        personal
+        librewolf
       ];
-      wrappers.firefox = lib.mkMerge [
-        (w.program (program pkgs.firefox))
-        (lib.mkAfter [
-          personal
-          { passthru.persist.directories = old: old ++ [ ".mozilla" ]; }
-        ])
+      wrapperModules.firefox.imports = [
+        (program pkgs.firefox)
+        personal
+        { persist.directories = [ ".mozilla" ]; }
       ];
     };
 
@@ -406,39 +403,34 @@ in
 
   # The wrapper with the host's `browser.*` applied.
   flake.lib.withBrowserExtensions =
-    config: browser:
-    browser.extend (final: {
-      passthru.settings =
-        lib.optionalAttrs (config.browser.extensions != { }) {
-          # wrapFirefox merges `settings.policies` over its own policies with
-          # `//`, so this key replaces its ExtensionSettings: with declarative
-          # extensions (LibreWolf) the "block the rest" entry is repeated here.
-          policies =
-            old:
-            old
-            // {
-              ExtensionSettings =
-                lib.optionalAttrs (final.passthru.settings.extensions != null) {
-                  "*" = {
-                    blocked_install_message = "You can't have manual extension mixed with nix extensions";
-                    installation_mode = "blocked";
-                  };
-                }
-                // lib.mapAttrs (_: slug: {
-                  installation_mode = "force_installed";
-                  install_url =
-                    if lib.hasPrefix "https://" slug then
-                      slug
-                    else
-                      "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
-                }) config.browser.extensions;
-            };
-        }
-        # a native host may come without an extension of its own
-        // {
-          nativeMessagingHosts = old: old ++ config.browser.nativeMessagingHosts;
+    host: browser:
+    browser.wrap (
+      { config, ... }:
+      {
+        # wrapFirefox merges `policies` over its own policies with `//`, so
+        # this key replaces its ExtensionSettings: with declarative extensions
+        # (LibreWolf) the "block the rest" entry is repeated here.
+        policies = lib.mkIf (host.browser.extensions != { }) {
+          ExtensionSettings =
+            lib.optionalAttrs (config.extensions != null) {
+              "*" = {
+                blocked_install_message = "You can't have manual extension mixed with nix extensions";
+                installation_mode = "blocked";
+              };
+            }
+            // lib.mapAttrs (_: slug: {
+              installation_mode = "force_installed";
+              install_url =
+                if lib.hasPrefix "https://" slug then
+                  slug
+                else
+                  "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
+            }) host.browser.extensions;
         };
-    });
+        # a native host may come without an extension of its own
+        inherit (host.browser) nativeMessagingHosts;
+      }
+    );
 
   # Opt-in per host (`roles = [ "librewolf" ]`), not part of `base`.
   flake.modules.nixos.librewolf =
@@ -470,7 +462,7 @@ in
         package = lib.mkDefault (
           self.lib.withBrowserExtensions config self.packages.${pkgs.stdenv.hostPlatform.system}.firefox
         );
-        policies = config.programs.firefox.package.passthru.settings.policies or { };
+        policies = config.programs.firefox.package.configuration.policies or { };
       };
     };
 }
