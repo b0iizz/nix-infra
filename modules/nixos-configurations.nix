@@ -41,7 +41,7 @@ let
       assertions = [
         {
           assertion = config.registry.rootKeys != [ ];
-          message = "no key can log in as root: set `registry.adminKeys` or generate an admin's key (`agenix generate`)";
+          message = "no key can log in as root: generate an admin's key (`agenix generate`)";
         }
       ];
     };

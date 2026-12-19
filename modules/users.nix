@@ -99,9 +99,8 @@ let
           type = types.bool;
           default = false;
           description = ''
-            Administrator: member of `wheel`. Instead of accepting
-            `registry.adminKeys`, `agenix generate` makes the user a FIDO2
-            SSH key (`ed25519-sk`) on every token of secrets/master; each
+            Administrator: member of `wheel`. `agenix generate` makes the
+            user a FIDO2 SSH key (`ed25519-sk`) on every token of secrets/master; each
             login needs that token and a touch. The public keys
             `secrets/generated/user-ssh-<user>-<token>.pub` are authorized
             for the user and for root (`registry.rootKeys`) on top of
@@ -162,7 +161,6 @@ let
   # Everything a single host needs to know, handed to the NixOS module as
   # the `userAccounts` module argument.
   accountsFor = host: {
-    inherit (rcfg.userPolicy) mutableUsers sudoNeedsPassword perHostPasswords;
     root = rcfg.rootUser;
     inherit tokens;
     adminPublicKeys = lib.mapAttrs (name: _: adminPublicKeys name) rcfg.users;
@@ -197,7 +195,7 @@ in
       sshKeys = mkOption {
         type = types.listOf types.str;
         default = [ ];
-        description = "Keys for root in addition to `registry.adminKeys`.";
+        description = "Keys for root in addition to the admins' keys (`registry.rootKeys`).";
       };
 
     };
@@ -205,8 +203,8 @@ in
     rootKeys = mkOption {
       type = types.listOf types.str;
       readOnly = true;
-      default = rcfg.adminKeys ++ lib.concatMap adminPublicKeys adminNames;
-      defaultText = "`adminKeys` plus the generated public keys of all admins";
+      default = lib.concatMap adminPublicKeys adminNames;
+      defaultText = "the generated public keys of all admins";
       description = ''
         Keys authorized for root on every host and on the installer
         images. Without any, nothing can log in to a fresh install.
@@ -214,32 +212,6 @@ in
     };
 
     userPolicy = {
-
-      mutableUsers = mkOption {
-        type = types.bool;
-        default = false;
-        description = ''
-          Allow `passwd`/`useradd` to persist changes. When disabled
-          (default) accounts and passwords come from this configuration
-          only and are reset on every activation.
-        '';
-      };
-
-      sudoNeedsPassword = mkOption {
-        type = types.bool;
-        default = true;
-        description = "Whether `wheel` has to enter their password for sudo.";
-      };
-
-      perHostPasswords = mkOption {
-        type = types.bool;
-        default = true;
-        description = ''
-          Generate a separate password per user and host so that one
-          compromised host does not reveal the password of the others.
-          When disabled each user has a single password on all hosts.
-        '';
-      };
 
       roleGroups = mkOption {
         type = types.attrsOf (types.listOf types.str);
@@ -277,12 +249,8 @@ in
         hostName = config.networking.hostName;
         canDecrypt = config.host-context.hostkey.publicKey != null;
 
-        secretId =
-          kind: user:
-          if userAccounts.perHostPasswords then
-            "user-${kind}-${hostName}-${user}"
-          else
-            "user-${kind}-${user}";
+        # per host, so one broken-into host does not give away the others'
+        secretId = kind: user: "user-${kind}-${hostName}-${user}";
 
         generated = lib.optionalAttrs canDecrypt (
           filterAttrs (_: u: u.password == "generated") (users // { inherit root; })
@@ -385,8 +353,9 @@ in
 
         config = {
 
-          users.mutableUsers = mkDefault userAccounts.mutableUsers;
-          security.sudo.wheelNeedsPassword = mkDefault userAccounts.sudoNeedsPassword;
+          # accounts and passwords come from this repo only, reset on activation
+          users.mutableUsers = mkDefault false;
+          security.sudo.wheelNeedsPassword = mkDefault true;
 
           users.users = mkMerge [
             (mapAttrs (

@@ -36,7 +36,7 @@ withInputs
             if config.registry.rootKeys != [ ] then
               config.registry.rootKeys
             else
-              throw "installer images: no key could log in; set `registry.adminKeys` or generate an admin's key (`agenix generate`)";
+              throw "installer images: no key could log in; generate an admin's key (`agenix generate`)";
           environment.systemPackages = [ facter ];
           environment.etc."provision-installer".text = kind;
           nix.settings.experimental-features = [

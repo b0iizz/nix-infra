@@ -212,15 +212,6 @@ in
       description = "Extra ssh arguments for deploy and host-keys.";
     };
 
-    adminKeys = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = ''
-        SSH public keys which grant access to almost any host.
-        They are also baked into the kexec installer.
-      '';
-    };
-
     secretsDir = mkOption {
       type = types.path;
       default = self + "/secrets";

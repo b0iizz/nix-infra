@@ -35,19 +35,12 @@
     "aarch64-linux"
   ];
 
-  registry = {
-    defaultSystem = "x86_64-linux";
-    adminKeys = [
-      # "ssh-ed25519 AAAA... you@workstation"
-      #"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC97qm0R6Z5M15Qtd9adU1C4g+blKfJusQSz9cT3AxFC user-ssh-joni"
-    ];
-  };
+  registry.defaultSystem = "x86_64-linux";
 
   registry.users.joni = {
     description = "Jonathan";
     uid = 1000;
     admin = true;
-    # Keys in `registry.adminKeys` are added automatically for admins.
     sshKeys = [ ];
     # Groups for all users of a role are in `registry.userPolicy.roleGroups`.
     extraGroups = [ ];
@@ -61,9 +54,6 @@
   };
 
   registry.userPolicy = {
-    mutableUsers = false;
-    sudoNeedsPassword = true;
-    perHostPasswords = true;
     # Added to all users of hosts with that role.
     roleGroups.workstation = [
       "networkmanager"
