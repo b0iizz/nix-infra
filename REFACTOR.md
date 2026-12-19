@@ -71,21 +71,21 @@ Checks: `desktop-roles`, `browser-extensions`, `niri-config`. Hardware: log in, 
 
 ## S3: Spike (questions, plus git on the new engine)
 
-- [ ] Add nix-wrapper-modules with `withInputs` in the module that uses it, then run `nix run .#write-flake`. Read in its store source how `exePath`, `wrapperVariants`, `constructFiles`, `passthru` and `wrapperImplementation` work and how `.override` reaches the package. Write the answers into Findings.
-- [ ] The new engine next to the old one. Settle the option name (for example `perSystem.wrapperModules.<name>`) and the features files, theme and persist as modules. Default to `wrapperImplementation = "shell"` or `"binary"`, not `"nix"`.
-- [ ] Port `git`, with a new check: `git config init.defaultBranch` returns `main`, and `GIT_CONFIG_GLOBAL` points at `~/.config/git/config`. `passthru.persist` still reaches the persist list.
-- [ ] Questions, each answered in Findings:
+- [x] Add nix-wrapper-modules with `withInputs` in the module that uses it, then run `nix run .#write-flake`. Read in its store source how `exePath`, `wrapperVariants`, `constructFiles`, `passthru` and `wrapperImplementation` work and how `.override` reaches the package. Write the answers into Findings.
+- [x] The new engine next to the old one. Settle the option name (for example `perSystem.wrapperModules.<name>`) and the features files, theme and persist as modules. Default to `wrapperImplementation = "shell"` or `"binary"`, not `"nix"`.
+- [x] Port `git`, with a new check: `git config init.defaultBranch` returns `main`, and `GIT_CONFIG_GLOBAL` points at `~/.config/git/config`. `passthru.persist` still reaches the persist list.
+- [x] Questions, each answered in Findings:
   - niri: how do `niri` and `niri-session` get wrapped so that the session runs niri with `NIRI_CONFIG`? (The package's `niri.service` starts the plain binary and inherits the environment.)
   - `qmllint` on today's finished shell tree: does it resolve Quickshell's types, and with which import path?
   - The environment of user units on prometheus, read only: `systemctl --user show-environment`. Are `WAYLAND_DISPLAY` and a full `PATH` there?
   - `key` deduplication: can an aspect built from two files and declaring options be imported twice (by the host and by another aspect)? Test it with a small `nixosSystem` evaluation. flake-parts sets no `key` (`# TODO: set key?` in `extras/modules.nix`).
-- [ ] Adjust S4 to S10 to fit the answers.
+- [x] Adjust S4 to S10 to fit the answers.
 
 Checks: the new git check, `nix flake check --no-build`. Hardware: none (`git` is used on prometheus, so trying it after the deploy is enough).
 
 ## S4: Desktop as aspects (old engine, generated QML still)
 
-- [ ] Every desktop file writes `flake.modules.nixos.desktop`, including today's quickshell and niri roles. Remove the `desktop-*` names, the import list of the quickshell role, the `imports = [ self.modules.nixos.desktop ]` lines and the `key` lines (whatever S3 found for deduplication). `session.nix` and `theme.nix` are part of `desktop`.
+- [ ] Every desktop file writes `flake.modules.nixos.desktop`, including today's quickshell and niri roles. Remove the `desktop-*` names, the import list of the quickshell role, and the `imports = [ self.modules.nixos.desktop ]` lines. Keep a `key` (`key = "modules/<path>.nix"`) on every desktop file that declares options: `desktop` is imported by the host and by `greeter`/`drives`, and without a key its options are declared twice (S3 Findings). `session.nix` and `theme.nix` are part of `desktop`.
 - [ ] `greeter` imports `desktop`. Rename `removable-media` to `drives`, which imports `desktop`.
 - [ ] A new `fingerprint` aspect: fprintd plus the PAM services of the lock, greeter and polkit. The shell reads `config.services.fprintd.enable`, and `desktop.fingerprint` goes.
 - [ ] Remove `desktop.idle.enable` (idle belongs to `desktop`), `desktop.batteryWarning.enable` (only the facter report counts) and `desktop.bar.items.<x>.enable` (Wi-Fi and Bluetooth come from the facter report via `optionalAttrs`).
@@ -97,7 +97,7 @@ Checks: `desktop-roles`, `browser-extensions`, `niri-config`; prometheus's drvPa
 ## S5: Removing the compositor layer
 
 - [ ] niri declares its settings as NixOS options in its file (for example `niri.binds`, `niri.outputs`), which it forwards to the wrapper. Features write them directly.
-- [ ] `desktop.startup` becomes user units with `wantedBy`/`partOf = [ "graphical-session.target" ]`: quickshell, `awww-daemon`, `wallpaper-default`, `lock-before-sleep`, udiskie (drives), keepassxc (`roles/keepassxc.nix`, which then no longer imports `desktop`). niri's `startup` setting goes.
+- [ ] `desktop.startup` becomes user units with `wantedBy`/`partOf = [ "graphical-session.target" ]`: quickshell, `awww-daemon`, `wallpaper-default`, `lock-before-sleep`, udiskie (drives), keepassxc (`roles/keepassxc.nix`, which then no longer imports `desktop`). niri's `startup` setting goes. Units that start other programs (quickshell's launcher, udiskie) set `enableDefaultPath = false`, or NixOS's default `PATH` replaces the session's (S3 Findings).
 - [ ] `desktop.lock.command` and `desktop.launcherCommand` become fixed values (`self.lib.quickshellIpc`). The lock and launcher features write their binds into niri. The `lock == null` branch in power goes.
 - [ ] `desktop.terminal` becomes `xdg.terminal-exec` in the alacritty role (read its module in nixpkgs first), and the launcher runs `xdg-terminal-exec`. Remove `ShellData.terminal`, and alacritty no longer imports `desktop`.
 - [ ] `desktop.sessions` goes. The greeter starts `niri-session` from the niri wrapper directly, and the power menu's "Log out" is unconditional.
@@ -109,8 +109,8 @@ Checks: `desktop-roles`, `browser-extensions`, `niri-config`. Hardware: a full l
 
 ## S6: niri on the new engine
 
-- [ ] Port the niri wrapper (settings, KDL, `NIRI_CONFIG` on every binary as S3 found it, `xwayland-satellite` on PATH, `providedSessions`) and keep `checks.niri-config`.
-- [ ] NixOS side: hand the `niri.*` options from S5 to the new wrapper. Use the install module only if S3 found it fits.
+- [ ] Port the niri wrapper (settings, KDL in `constructFiles`, `xwayland-satellite` in `runtimePkgs`, `providedSessions` in `passthru`) and keep `checks.niri-config`. Wrap only `bin/niri` with `env.NIRI_CONFIG`, and put `lib/systemd/user/niri.service` and `share/systemd/user/niri.service` into `filesToPatch`, so the unit starts the wrapper (as upstream's niri module does). `niri-session` stays unwrapped.
+- [ ] NixOS side: hand the `niri.*` options from S5 to the new wrapper and set `programs.niri.package` to it (its `systemd.packages` installs the patched unit). No install module (S3 Findings). Check that the greeter's `niri-session` path and the unit's `ExecStart` both lead to the wrapper.
 
 Checks: `niri-config`, `desktop-roles`, `browser-extensions`. Hardware: log in, binds, lock bind, outputs scale.
 
@@ -120,7 +120,7 @@ Make WIP commits; the user tests the hardware after each of the three steps.
 
 - [ ] **Static shell.** A hand-written `Bar.qml` (a Repeater over `ShellData.bar` with a `Loader`). `Theme.qml` reads from `ShellData`. Nix writes `ShellData.json` and copies the feature folders' QML into the tree. Remove `flake.lib.quickshell` (the generators).
 - [ ] **The greeter in the same tree.** `Greeter.qml` is the second entry point. `GreeterData` becomes `ShellData`, `greeter.nix` stops being a tree builder of its own, and the `cmp` of `AuthView` and `AuthForm` goes.
-- [ ] **qmllint** as a check over the tree, if S3 found it works. Otherwise write it down here and keep `qmlformat`.
+- [ ] **qmllint** as a check over the tree (S3 found it works): the tree as real files (not a linkFarm of symlinks), `-I <quickshell>/lib/qt-6/qml -I <qtdeclarative>/lib/qt-6/qml -I <tree>`, the qtdeclarative quickshell links, `--max-warnings 0`. Disable `uncreatable-type`, `unresolved-type` and `missing-property` (gaps in Quickshell's typeinfo: `PanelWindow`, `BluetoothAdapter`, `UntypedObjectModel.values`), and fix the ~73 `unqualified` warnings (`pragma ComponentBehavior: Bound`, required `modelData`) or disable them too.
 - [ ] `check.nix`: the test that every `ShellData` key the QML reads is set works on the JSON. CLAUDE.md: the `desktop.data`/`ShellData`/`GreeterData` convention, and the line "qmlformat is the only thing that parses QML".
 
 Checks: `desktop-roles`, qmllint if possible. Hardware: the shell (bar, launcher, power menu, wallpaper picker, notifications, lock screen, polkit prompt, drives, battery warning) and the greeter (log out, log in, fingerprint). The looks should not change; if they do, take screenshots.
@@ -135,14 +135,14 @@ Checks: `desktop-roles`, drvPaths identical. Hardware: none if identical.
 
 ## S9: The simpler wrappers on the new engine
 
-- [ ] alacritty, prismlauncher, spotify-player (both variants), firefox and librewolf. For firefox, keep the shallow merge of the policies with `//` (as `wrapFirefox` merges them). The extra wrapper layer around `wrapFirefox` is harmless; check the `.desktop` file and `checks.browser-extensions`.
+- [ ] alacritty, prismlauncher, spotify-player (both variants), firefox and librewolf, as `perSystem.wrapperModules.<name>` like git (translation table in S3 Findings). For firefox, keep the shallow merge of the policies with `//` (as `wrapFirefox` merges them). The extra wrapper layer around `wrapFirefox` is harmless; check the `.desktop` file and `checks.browser-extensions`.
 
 Checks: `browser-extensions`, plus a short self-check per wrapper where none exists. Hardware: start each program once.
 
 ## S10: neovim, remove infuse, wrap up
 
 - [ ] Port neovim: `default.nix` and the feature files (`keyboard`, `which-key`, `gitsigns`, `backup`, `languages`). `settings.init` becomes `types.lines` with explicit order, and the plugin and server specs get types. All neovim checks stay green.
-- [ ] Delete `modules/lib/wrappers.nix`, `modules/wrappers/base.nix`, `files.nix`, `persist.nix`, `theme.nix` in their old form, and the `infuse` input (then `nix run .#write-flake`). CLAUDE.md: the pointer to the header of `modules/lib/wrappers.nix`.
+- [ ] Delete `modules/lib/wrappers.nix`, `modules/wrappers/base.nix`, `files.nix`, `persist.nix`, `theme.nix` in their old form, and the `infuse` input (then `nix run .#write-flake`). Keep the `flake.modules.wrapper.default` parts of `theme.nix` and `persist.nix`. CLAUDE.md: point to the header of `modules/wrappers/modules.nix` instead of `modules/lib/wrappers.nix`. Optional: with `perSystem.wrappers` gone, upstream's `flakeModules.wrappers` (`flake.wrappers.<name>`) could replace `modules.nix`; only if it is shorter.
 - [ ] Delete this file and the line about it in CLAUDE.md "Current state".
 
 Checks: `neovim`, `neovim-keyboard`, `neovim-which-key`, `neovim-gitsigns`, a full `nix flake check --no-build`. Hardware: neovim with LSP, completion and the keymaps.
@@ -159,11 +159,38 @@ What sessions learned that changes later sessions. Newest at the bottom.
 - S2: dropping `programs.hyprland` and `programs.sway` loses nothing prometheus needs (nixpkgs 4fe25e1): niri's module keeps polkit, dconf, `graphical-desktop` and the gnome/gtk portals, rtkit comes from `session.nix`, and xwayland-satellite brings its own Xwayland. Gone: the wlr and hyprland portals, the system-wide `programs.xwayland`, `/etc/sway`.
 - S2: `check.nix` tests on niri now. `testFullHost` reads niri's `startup` and `launcher` (S5 replaces them with user units). The awww role is gone with the swaybg one; `desktop-wallpaper` is still imported by quickshell, lock and greeter.
 - Worktree sessions: `EnterWorktree` branches from `origin/main`, which was far behind the local `main` on 2026-12-19. Check `git log HEAD..main` first, or `git reset --hard main` in a fresh worktree.
+- S3, **the new engine**: `modules/wrappers/modules.nix` (input `nix-wrapper-modules`, fc3e657). `perSystem.wrapperModules.<name>` is a module evaluated with `wlib.evalPackage [ wlib.modules.default self.modules.wrapper.default { pkgs; wrapperImplementation = "shell"; outputs = [ "out" ]; } <module> ]` into `packages.<name>`. Upstream's flake-parts module was not used because it declares `perSystem.wrappers`, the old engine's option. The shared features are the flake-parts aspect `flake.modules.wrapper.default`, written by `theme.nix` (option `theme`, every leaf `mkDefault`, so `.wrap { theme.colors.base05 = …; }` changes one color) and `persist.nix` (options `persist.{directories,files}` → `passthru.persist`; `impermanence.nix` unchanged). There is no `files` feature: upstream's `constructFiles` and `runtimePkgs` replace it. `outputs = [ "out" ]` because the default mirrors every output of the package, and building git then fetched its 57 MiB `debug` output.
+- S3, **how nix-wrapper-modules works** (store source, `lib/core.nix`, `modules/*/module.nix`):
+  - `exePath` is the one executable that gets wrapped (default: `getExe package` relative to the package). symlinkScript `lndir`s the rest of the package and rewrites self-references in `filesToPatch` (default: the `.desktop` files).
+  - `wrapperVariants.<bin>` wraps further binaries, with the top level's env/flags/runShell by default (`mirror`).
+  - `constructFiles.<n>` writes a file into the wrapper's own output: `.path` inside the module, `.outPath` from outside (`pkg.configuration.constructFiles.<n>.outPath`).
+  - `passthru` is lazy (no `mkIf`, use `optionalAttrs`) and ends up next to `configuration`, `wrap`, `eval`, `apply`, `extendModules`, `override`, `overrideAttrs`.
+  - `wrapperImplementation`: `"nix"` (default), `"shell"` (makeWrapper) or `"binary"` (no `runShell`). With shell/binary, values are escaped at build time, so `$HOME` goes in `runShell`, as git's `GIT_CONFIG_GLOBAL` does.
+  - `wrapper.override`/`.overrideAttrs` re-wrap with an entry in `config.overrides`, which the `package` option's `apply` folds over the package. They reach the package and keep the wrapper, as infuse's `decorate` did; name and version are the package's.
+- S3, **translation table** for S6, S7, S9, S10 (old → new):
+  - `withPackage p` → `package = p`
+  - `passthru.settings.x` → an option of the program module
+  - `passthru.files."f"` → `constructFiles.f`
+  - `passthru.config.file."f"` → `config.constructFiles.f.path` inside, `.configuration.constructFiles.f.outPath` outside
+  - `passthru.path` → `runtimePkgs`
+  - `passthru.wrapper.{env,envDefault,flags}` → `env`, `envDefault`, `flags`/`addFlag`
+  - `passthru.wrapper.exes` → `exePath` plus `wrapperVariants`
+  - `--run` → `runShell`
+  - `binary = true` → `wrapperImplementation = "binary"`
+  - `passthru.persist.directories = old: old ++ [ … ]` → `persist.directories = [ … ]`
+  - `.extend` → `.wrap`
+  - `passthru.theme` → `config.theme`
+- S3, **niri**: `niri-session` runs `systemctl --user import-environment` and `systemctl --user --wait start niri.service`, and the package's unit has `ExecStart=<niri>/bin/niri --session`. Today the wrapped `niri-session` exports `NIRI_CONFIG` into the user manager (it is there in `show-environment`). Upstream's niri module (`wrapperModules/n/niri`) wraps only `bin/niri` and patches the unit through `filesToPatch`. NixOS `programs.niri` installs `systemd.packages = [ cfg.package ]`, so with the wrapper as `programs.niri.package` the patched unit runs the wrapper, and `niri-session` needs nothing. The install module (`getInstallModule`) adds nothing over setting `programs.niri.package`.
+- S3, **user-unit environment** on prometheus (`systemctl --user show-environment`): `WAYLAND_DISPLAY=wayland-1`, `DISPLAY=:0`, `XDG_CURRENT_DESKTOP=niri`, `NIRI_CONFIG`, and the full login PATH (`/run/wrappers/bin`, the user profiles, `/run/current-system/sw/bin`). However, a unit from `systemd.user.services` gets `environment.PATH` = `path` plus NixOS's default path (`nixos/lib/systemd-lib.nix:702`), which replaces that PATH. Hence `enableDefaultPath = false` on units that start programs (nixpkgs does the same for `niri.service`).
+- S3, **qmllint** (qtdeclarative 6.12.0, the one quickshell 0.3.2 links) resolves Quickshell's modules with `-I <quickshell>/lib/qt-6/qml -I <qtdeclarative>/lib/qt-6/qml -I <tree>`, but only on real files. On today's tree (the `quickshell-config` linkFarm, symlinks into separate store paths) it cannot find siblings or the `Theme` singleton (39 `import`, 184 `unqualified`). On a `cp -rL` copy, 0 `import` remain, with 73 `unqualified` (delegates), 3 `uncreatable-type PanelWindow`, 3 `missing-property` and 1 `unresolved-type BluetoothAdapter` (typeinfo gaps), and 4 style warnings. It exits 0 on warnings; `--max-warnings 0` makes it fail (255).
+- S3, **key deduplication**, tested with flake-parts' `lazyAttrsOf deferredModule` merge and `nixos/lib/eval-config.nix`: an aspect from two definitions, one declaring `options.desktop.x`, imported by the host and by a second aspect, fails with ``The option `desktop.x' … is already declared in …``. The module system keys anonymous imports by position (`<parent>:anon-<n>`), so the two imports differ. With `key` on the declaring definition it evaluates. So the aspects keep `key` on files that declare options (S4 updated). Definitions without options may be imported twice, but list options then get duplicates.
+- S3: the shell running on prometheus on 2026-12-19 (`quickshell-config` `himfa…`, started 2026-12-18) still has `SwayWorkspaces.qml`; the current build is `27ya…`. It predates the S2 switch, so the next login runs S2's tree for the first time.
 
 ## Log
 
-| Session     | Date       | Result                                                                                                                                     | Not done / risks                                                                          |
-| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| S0 plan     | 2026-12-19 | this file                                                                                                                                  | —                                                                                         |
-| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source                                              | not deployed (nothing changes but `/run/current-flake`)                                   |
-| S2 removals | 2026-12-19 | hyprland, sway, swaybg and `desktop.workspaces` gone; flake check, desktop-roles, browser-extensions, niri-config green; prometheus builds | deployed to prometheus; login, wallpaper picker and lock on lid close checked by the user |
+| Session     | Date       | Result                                                                                                                                                                   | Not done / risks                                                                                                                   |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| S0 plan     | 2026-12-19 | this file                                                                                                                                                                | —                                                                                                                                  |
+| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source                                                                            | not deployed (nothing changes but `/run/current-flake`)                                                                            |
+| S2 removals | 2026-12-19 | hyprland, sway, swaybg and `desktop.workspaces` gone; flake check, desktop-roles, browser-extensions, niri-config green; prometheus builds                               | deployed to prometheus; login, wallpaper picker and lock on lid close checked by the user                                          |
+| S3 spike    | 2026-12-19 | nix-wrapper-modules next to infuse (`modules/wrappers/modules.nix`), git ported with `checks.git`; four questions answered in Findings; S4, S5, S6, S7, S9, S10 adjusted | not deployed; git on prometheus changes only its wrapper (try `git config --show-origin init.defaultBranch` after the next deploy) |
