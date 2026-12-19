@@ -76,7 +76,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 3. Make the smallest complete change: the ponytail rules below.
 4. Prove it with the checks above. Make every new check fail once on purpose, then restore the code. Run VM tests in the background and watch the log for `subtest`, `Traceback` and the exit code.
 5. Make a WIP commit before a long VM run; finish with one commit per task.
-6. Get a second review before building on an interpretation and again before declaring done. Here it caught a Wi-Fi fix that broke enterprise networks.
+6. A second review (a subagent) only after a very important change that no check or hardware test can verify, e.g. security, secrets, data loss, or behaviour only real hardware shows and the user cannot try soon. It costs many tokens: skip it otherwise. Once it caught a Wi-Fi fix that broke enterprise networks.
 7. Report in plain, short English: what changed per item, the evidence, what was not run, the assumptions made, the next command.
 
 Audits and reviews: use the `ponytail-audit` and `ponytail-review` skills. Without them: order of importance is correct, safe, holds under load, tested, fast, lean. Every finding needs a concrete failing case and a `file:line`, and has four parts: what this is, the problem, the smallest fix, what happens if we skip it. Group them as Must fix, Should fix, Nice to have, number them across the groups, and fix only the numbers the user picks.

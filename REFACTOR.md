@@ -30,7 +30,7 @@ These do not change; they are general on purpose: the public proxy (including th
    After the change the paths must be identical. If they differ, find the cause with `nix run nixpkgs#nix-diff -- <old> <new>` and either fix it or write it down as intended.
 
 4. Checks: always `nix flake check --no-build` and `nix fmt`, plus the checks the session names. Make every new check fail once on purpose.
-5. Get a second review before declaring the session done (CLAUDE.md, "How to work here", step 6).
+5. A second review only when CLAUDE.md, "How to work here", step 6 calls for one.
 6. Tick the boxes here, write the **Log** entry and the **Findings**, and commit this file with the last commit.
 7. **Hardware:** the user does it. Deploying prometheus (`deploy switch prometheus`), atlas or phoebe needs the user's go. A session that changes the session or QML is only done once the user has logged in through the greeter and read `quickshell log --pid $(pgrep -f 'quickshell --path')`. The TTY login is the way back if the greeter breaks.
 
