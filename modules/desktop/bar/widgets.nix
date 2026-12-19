@@ -1,15 +1,11 @@
-# Status widgets for the bar, imported by the quickshell role: clock, volume,
+# Status widgets for the bar, part of the `desktop` aspect: clock, volume,
 # brightness and network are always there, wifi, bluetooth and battery only on
 # hosts whose facter report (modules/lib/facter.nix) has that hardware. The
-# others are not even compiled into the shell.
-#
-# Every one is a `desktop.bar.items.<Name>` and is switched with its `enable`:
-#
-#   desktop.bar.items.Clock.enable = false;
-#   desktop.bar.items.Wifi.enable = true;   # report missing or out of date
+# others are not even compiled into the shell. Each is a
+# `desktop.bar.items.<Name>`.
 { self, lib, ... }:
 {
-  flake.modules.nixos.desktop-widgets =
+  flake.modules.nixos.desktop =
     { config, ... }:
     let
       # absent on the hosts of the desktop-roles check, which have no registry
@@ -24,7 +20,7 @@
       ];
     in
     {
-      imports = [ self.modules.nixos.desktop ];
+      key = "modules/desktop/bar/widgets.nix";
 
       desktop.bar.items = {
         Clock = {
@@ -41,32 +37,35 @@
           order = 200;
           qml = ./Volume.qml;
         };
-        Bluetooth = {
-          enable = lib.mkDefault (facter.hasBluetooth report);
-          position = "right";
-          order = 300;
-          qml = ./Bluetooth.qml;
-        };
-        Wifi = {
-          enable = lib.mkDefault (facter.hasWifi report);
-          position = "right";
-          order = 400;
-          qml = ./Wifi.qml;
-        };
         Network = {
           position = "right";
           order = 500;
           qml = ./Network.qml;
         };
+      }
+      // lib.optionalAttrs (facter.hasBluetooth report) {
+        Bluetooth = {
+          position = "right";
+          order = 300;
+          qml = ./Bluetooth.qml;
+        };
+      }
+      // lib.optionalAttrs (facter.hasWifi report) {
+        Wifi = {
+          position = "right";
+          order = 400;
+          qml = ./Wifi.qml;
+        };
+      }
+      // lib.optionalAttrs (facter.hasBattery report) {
         Battery = {
-          enable = lib.mkDefault (facter.hasBattery report);
           position = "right";
           order = 600;
           qml = ./Battery.qml;
         };
       };
 
-      # the click menus; a widget that is off leaves its menu out as
+      # the click menus; a widget that is not there leaves its menu out as
       # well. Their frame is also the power menu's and the wallpaper picker's.
       desktop.components = {
         Menu.qml = ./Menu.qml;
@@ -75,14 +74,14 @@
         WheelArea.qml = ./WheelArea.qml;
       };
       desktop.overlays = lib.mkMerge (
-        map (n: lib.mkIf items.${n}.enable { "${n}Menu".qml = ./${n}Menu.qml; }) menus
+        map (n: lib.mkIf (items ? ${n}) { "${n}Menu".qml = ./${n}Menu.qml; }) menus
       );
 
       # and the same menus from the launcher, for what has no bar widget to click
       desktop.launcher.entries = lib.mkMerge (
         map (
           n:
-          lib.mkIf items.${n}.enable {
+          lib.mkIf (items ? ${n}) {
             "${lib.toLower n}-menu" = {
               name = n;
               exec = self.lib.quickshellIpc "${lib.toLower n}menu" "toggle";
@@ -92,7 +91,7 @@
       );
 
       # what the widgets read from
-      hardware.bluetooth.enable = lib.mkIf items.Bluetooth.enable (lib.mkDefault true);
-      services.upower.enable = lib.mkIf items.Battery.enable (lib.mkDefault true);
+      hardware.bluetooth.enable = lib.mkIf (items ? Bluetooth) (lib.mkDefault true);
+      services.upower.enable = lib.mkIf (items ? Battery) (lib.mkDefault true);
     };
 }

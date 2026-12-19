@@ -1,5 +1,5 @@
 // The external drives and what can be done to them, for the Drives bar item and
-// DrivesMenu (roles/removable-media.nix). `drives` lists the filesystems on
+// DrivesMenu (roles/drives.nix). `drives` lists the filesystems on
 // hotplug disks, from lsblk; it is read again when udisks reports a change.
 // Mounting and ejecting go through udisksctl, which polkit allows for the
 // user at the seat.

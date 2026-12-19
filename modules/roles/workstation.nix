@@ -3,7 +3,7 @@
 # matter. Nothing in it is specific to a model or a person; power management
 # on battery is `laptop` (laptop.nix).
 #
-#   roles = [ "workstation" "quickshell" "niri" "greeter" ];
+#   roles = [ "workstation" "desktop" "greeter" ];
 #
 # The groups in `registry.userPolicy.roleGroups.workstation` (flake-root.nix)
 # are the ones this role creates (`networkmanager`) or NixOS always has.

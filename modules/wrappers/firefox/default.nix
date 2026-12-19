@@ -305,7 +305,7 @@ in
               "keepassxc"
               "librewolf"
               "firefox"
-              "niri"
+              "desktop"
             ]
           );
           librewolfOf =

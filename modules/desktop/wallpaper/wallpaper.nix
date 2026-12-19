@@ -1,5 +1,5 @@
 # Wallpaper daemon (awww, the successor of swww, for its transitions) and the
-# widget to change it. Imported by the quickshell, lock and greeter roles.
+# widget to change it. Part of the `desktop` aspect.
 #
 #   desktop.wallpaper.directory   where the picker looks for images, by default
 #                                 a collection fetched from GitHub (below)
@@ -24,7 +24,7 @@
   ...
 }:
 {
-  flake.modules.nixos.desktop-wallpaper =
+  flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
       cfg = config.desktop.wallpaper;
@@ -89,10 +89,7 @@
     {
       key = "modules/desktop/wallpaper/wallpaper.nix";
 
-      imports = with self.modules.nixos; [
-        desktop
-        persist
-      ];
+      imports = [ self.modules.nixos.persist ];
 
       options.desktop.wallpaper = {
         directory = lib.mkOption {

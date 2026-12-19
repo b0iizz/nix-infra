@@ -1,14 +1,13 @@
-# Low battery warnings, imported by the quickshell role: the `BatteryWarning`
-# overlay sends a notification when the charge falls to `low` percent and an
-# urgent one at `critical`, once each per discharge. On by default on hosts
-# whose facter report says they have a battery.
+# Low battery warnings, part of the `desktop` aspect on hosts whose facter
+# report says they have a battery: the `BatteryWarning` overlay sends a
+# notification when the charge falls to `low` percent and an urgent one at
+# `critical`, once each per discharge.
 #
-#   desktop.batteryWarning.enable
 #   desktop.batteryWarning.low        percent
 #   desktop.batteryWarning.critical   percent
 { self, lib, ... }:
 {
-  flake.modules.nixos.desktop-battery =
+  flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
       cfg = config.desktop.batteryWarning;
@@ -24,19 +23,12 @@
     {
       key = "modules/desktop/power/battery.nix";
 
-      imports = [ self.modules.nixos.desktop ];
-
       options.desktop.batteryWarning = {
-        enable = lib.mkOption {
-          type = lib.types.bool;
-          default = self.lib.facter.hasBattery report;
-          defaultText = "whether the facter report has a battery";
-        };
         low = percent 20;
         critical = percent 10;
       };
 
-      config = lib.mkIf cfg.enable {
+      config = lib.mkIf (self.lib.facter.hasBattery report) {
         desktop.overlays.BatteryWarning.qml = ./BatteryWarning.qml;
         desktop.data.batteryWarning = { inherit (cfg) low critical; };
 

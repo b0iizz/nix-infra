@@ -1,31 +1,34 @@
-# What the desktop roles of one host agree on, so none of them has to know
-# the others. `nixos.desktop` is imported by each of them, and the options
-# exist only on hosts that have one.
+# The `desktop` aspect: a graphical session with niri, the quickshell shell
+# and what every desktop needs. It is not one file: every file under
+# modules/desktop/ that writes `flake.modules.nixos.desktop` adds to it, one
+# folder per feature with its QML next to the module that registers it (bar/,
+# power/, auth/, wallpaper/, plus session.nix, theme.nix and
+# notifications.nix), and so do the role parts of modules/wrappers/quickshell
+# and modules/wrappers/niri. This file declares what the parts agree on.
 #
-# Roles contribute data and programs that can use it pick it up. A
-# contribution nobody consumes does nothing, and a consumer without
-# contributions just has less to show: the niri role registers its workspace
-# widget whether or not the quickshell role is there, and quickshell works
-# without niri.
+#   roles = [ "desktop" "greeter" "drives" "fingerprint" ];
 #
-# The rest of this folder is what the quickshell role imports, one folder per
-# feature with its QML next to the module that registers it (bar/, power/,
-# auth/, wallpaper/), plus session.nix, theme.nix and notifications.nix.
-# drives/ is the QML of the removable-media role. The tests of this contract
-# are in check.nix. `self.lib.quickshellIpc target function` is the argv of a
-# shell menu's `quickshell ipc call`.
+# `greeter` (modules/wrappers/quickshell/greeter.nix) and `drives`
+# (modules/roles/drives.nix, its QML in drives/) import `desktop`;
+# `fingerprint` (auth/fingerprint.nix) is fprintd and its PAM services.
+# `desktop` may be imported more than once, so every part sets a `key`:
+# without one, the module system takes a second import for another module,
+# declares its options twice and doubles its lists.
+#
+# Wi-Fi, Bluetooth and battery parts follow the host's facter report
+# (modules/lib/facter.nix). The tests of this contract are in check.nix.
+# `self.lib.quickshellIpc target function` is the argv of a shell menu's
+# `quickshell ipc call`.
 #
 #   desktop.outputs.<name>    { scale }  per connector (`eDP-1`), for niri and
 #                             the greeter; niri guesses the others' scale
 #   desktop.bar.items.<Name>  a QML component for the bar: `position`, `order`
 #                             and `qml` (source text or a path). <Name> is the
 #                             QML type name, so it starts with a capital.
-#                             `enable = false` drops it from the shell.
 #   desktop.overlays.<Name>   a QML component that lives at the root of the
 #                             shell (menus, notifications, ...): `qml`
 #   desktop.components.<Name> a QML file other components use (AuthForm, ...),
 #                             part of the tree but not instantiated
-#   desktop.fingerprint       fingerprint login for lock screen, greeter and polkit
 #   desktop.launcher.entries  { name, exec (argv), confirm }  launcher entries for
 #                             what has no .desktop file; applications don't
 #                             register, the launcher finds their entries
@@ -85,7 +88,6 @@ in
   ];
 
   flake.modules.nixos.desktop = {
-    # imported by every desktop role, so the options must be declared once
     key = "modules/desktop/options.nix";
 
     options.desktop = {
@@ -103,11 +105,6 @@ in
         type = types.attrsOf (
           types.submodule {
             options = {
-              enable = mkOption {
-                type = types.bool;
-                default = true;
-                description = "Off leaves the item out of the shell: `desktop.bar.items.Clock.enable = false;`.";
-              };
               position = mkOption {
                 type = types.enum [
                   "left"
@@ -130,15 +127,6 @@ in
       components = mkOption {
         type = qmlSet;
         default = { };
-      };
-
-      fingerprint = mkOption {
-        type = types.bool;
-        default = true;
-        description = ''
-          Fingerprint login for the lock screen, the greeter and polkit
-          prompts. Turn it off on hosts without a reader.
-        '';
       };
 
       power.actions = entries {

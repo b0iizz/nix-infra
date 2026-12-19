@@ -1,9 +1,8 @@
-# The notification daemon, imported by the quickshell role: the `Notifications`
+# The notification daemon, part of the `desktop` aspect: the `Notifications`
 # overlay owns org.freedesktop.Notifications and shows popups top right.
-{ self, ... }:
 {
-  flake.modules.nixos.desktop-notifications = {
-    imports = [ self.modules.nixos.desktop ];
+  flake.modules.nixos.desktop = {
+    key = "modules/desktop/notifications.nix";
 
     desktop.overlays.Notifications.qml = ./Notifications.qml;
   };

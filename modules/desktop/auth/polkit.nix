@@ -1,27 +1,13 @@
-# The polkit agent, imported by the quickshell role: the `PolkitAgent` overlay
-# and a PAM service for polkit that asks for the password first and the
-# fingerprint second.
-#
-# Polkit's helper runs a single PAM conversation, and with the reader first
-# (NixOS' default) the password prompt would only show up after the reader
-# gave up. With the password first, an empty answer (Enter) falls through to
-# the reader.
-{ self, lib, ... }:
+# The polkit agent, part of the `desktop` aspect: the `PolkitAgent` overlay.
+# With the `fingerprint` aspect, polkit's PAM service asks for the password
+# first and the fingerprint second (fingerprint.nix).
+{ lib, ... }:
 {
-  flake.modules.nixos.desktop-polkit =
-    { config, ... }:
-    let
-      rules = config.security.pam.services.polkit-1.rules.auth;
-    in
-    {
-      imports = with self.modules.nixos; [
-        desktop
-        desktop-auth
-      ];
+  flake.modules.nixos.desktop = {
+    key = "modules/desktop/auth/polkit.nix";
 
-      security.polkit.enable = lib.mkDefault true;
-      security.pam.services.polkit-1.rules.auth.fprintd.order = rules.unix.order + 10;
+    security.polkit.enable = lib.mkDefault true;
 
-      desktop.overlays.PolkitAgent.qml = ./PolkitAgent.qml;
-    };
+    desktop.overlays.PolkitAgent.qml = ./PolkitAgent.qml;
+  };
 }

@@ -1,6 +1,6 @@
 # GTK and Qt programs in the colors and fonts of `theme`
 # (modules/wrappers/theme.nix), the palette of the wrapped programs and the
-# shell. Imported by the quickshell role.
+# shell. Part of the `desktop` aspect.
 #
 # GTK 3 programs use the adw-gtk3 theme, GTK 4 ones libadwaita's own
 # stylesheet; both are drawn from named colors that ~/.config/gtk-3.0/gtk.css
@@ -122,7 +122,7 @@ let
   '';
 in
 {
-  flake.modules.nixos.desktop-theme =
+  flake.modules.nixos.desktop =
     { pkgs, ... }:
     {
       key = "modules/desktop/theme.nix";

@@ -1,4 +1,4 @@
-# Shutdown menu and shutdown launcher entries. Imported by the quickshell role.
+# Shutdown menu and shutdown launcher entries, part of the `desktop` aspect.
 #
 # The actions are `desktop.power.actions` (modules/desktop/options.nix): shut down,
 # reboot and suspend are set here, hibernate once there is a resume device
@@ -8,7 +8,7 @@
 # `quickshell ipc call powermenu toggle` opens and the bar button toggles.
 { self, lib, ... }:
 {
-  flake.modules.nixos.desktop-power =
+  flake.modules.nixos.desktop =
     { config, ... }:
     let
       lock = config.desktop.lock.command;
@@ -31,7 +31,7 @@
       );
     in
     {
-      imports = [ self.modules.nixos.desktop ];
+      key = "modules/desktop/power/power.nix";
 
       desktop.power.actions = {
         poweroff = lib.mkDefault {

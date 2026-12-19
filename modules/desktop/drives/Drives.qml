@@ -1,5 +1,5 @@
 // Bar item: a drive icon while an external drive is connected, blue while one
-// is mounted; a click opens DrivesMenu (modules/roles/removable-media.nix).
+// is mounted; a click opens DrivesMenu (modules/roles/drives.nix).
 import QtQuick
 import Quickshell
 

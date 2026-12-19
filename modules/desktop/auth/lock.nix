@@ -1,9 +1,10 @@
-# Lock screen, imported by the quickshell role: the `LockScreen` overlay, its
-# PAM services, a "Lock" power action and the lock before every sleep. Idle
-# locking and a key bind are not part of it.
+# Lock screen, part of the `desktop` aspect: the `LockScreen` overlay, its
+# password PAM service, a "Lock" power action and the lock before every sleep.
+# Idle locking and a key bind are not part of it. The reader's PAM service is
+# in fingerprint.nix.
 { self, lib, ... }:
 {
-  flake.modules.nixos.desktop-lock =
+  flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
       # Every sleep locks first, also the lid's, which logind starts without
@@ -15,21 +16,11 @@
       };
     in
     {
-      imports = with self.modules.nixos; [
-        desktop
-        desktop-auth
-        desktop-wallpaper
-      ];
+      key = "modules/desktop/auth/lock.nix";
 
       # The screen runs two conversations at once (see LockScreen.qml): the
       # stock service with the unix password only, and one with the reader only.
       security.pam.services.quickshell-lock.fprintAuth = false;
-      security.pam.services.quickshell-lock-fingerprint = lib.mkIf config.desktop.fingerprint {
-        text = ''
-          auth    required ${config.services.fprintd.package}/lib/security/pam_fprintd.so
-          account required ${pkgs.linux-pam}/lib/security/pam_permit.so
-        '';
-      };
 
       desktop.overlays.LockScreen.qml = ./LockScreen.qml;
 

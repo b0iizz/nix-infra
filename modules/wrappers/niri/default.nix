@@ -214,9 +214,10 @@ in
       '';
     };
 
-  # Opt-in per host (`roles = [ "niri" ]`). Takes what the other roles
-  # registered in `desktop.*` and adds its workspace widget to the bar.
-  flake.modules.nixos.niri =
+  # The compositor of the `desktop` aspect (modules/desktop/options.nix):
+  # takes what the host's modules registered in `desktop.*` and adds its
+  # workspace widget to the bar.
+  flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
       niri = self.packages.${pkgs.stdenv.hostPlatform.system}.niri.extend {
@@ -234,7 +235,7 @@ in
       };
     in
     {
-      imports = [ self.modules.nixos.desktop ];
+      key = "modules/wrappers/niri/default.nix";
 
       programs.niri = {
         enable = true;

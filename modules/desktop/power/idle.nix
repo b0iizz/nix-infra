@@ -1,17 +1,16 @@
-# Idle daemon, imported by the quickshell role: the `Idle` overlay dims the
+# Idle daemon, part of the `desktop` aspect: the `Idle` overlay dims the
 # screen, locks it and suspends the machine after the screen has been idle
 # for the given seconds. Programs that inhibit idling (a video player) hold
-# all of it back. Everything is on by default; `null` leaves a step out.
+# all of it back. Every step is on by default; `null` leaves it out.
 #
-#   desktop.idle.enable    the whole daemon
 #   desktop.idle.dim       seconds until the screen is dimmed (brightness comes
 #                          back on the first input)
-#   desktop.idle.lock      seconds until the lock screen, if there is one
+#   desktop.idle.lock      seconds until the lock screen
 #   desktop.idle.suspend   seconds until suspend, only while on battery (locked
 #                          first, as in the "Suspend" power action)
-{ self, lib, ... }:
+{ lib, ... }:
 {
-  flake.modules.nixos.desktop-idle =
+  flake.modules.nixos.desktop =
     { config, ... }:
     let
       cfg = config.desktop.idle;
@@ -25,19 +24,13 @@
     {
       key = "modules/desktop/power/idle.nix";
 
-      imports = [ self.modules.nixos.desktop ];
-
       options.desktop.idle = {
-        enable = lib.mkOption {
-          type = lib.types.bool;
-          default = true;
-        };
         dim = seconds 240;
         lock = seconds 300;
         suspend = seconds 900;
       };
 
-      config = lib.mkIf cfg.enable {
+      config = {
         desktop.overlays.Idle.qml = ./Idle.qml;
         desktop.data.idle = {
           inherit (cfg) dim lock suspend;

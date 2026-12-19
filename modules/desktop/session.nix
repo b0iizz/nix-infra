@@ -1,12 +1,11 @@
 # What every desktop session needs, whichever compositor and shell it has.
-# Imported by the quickshell role. Everything is `mkDefault`, hosts override.
+# Part of the `desktop` aspect. Everything is `mkDefault`, hosts override.
 # How GTK and Qt programs look is theme.nix.
 { self, lib, ... }:
 {
-  flake.modules.nixos.desktop-session =
+  flake.modules.nixos.desktop =
     { pkgs, ... }:
     {
-      # imported by the quickshell and the greeter role, so its lists once
       key = "modules/desktop/session.nix";
 
       imports = [ self.modules.nixos.persist ];

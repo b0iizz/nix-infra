@@ -14,7 +14,7 @@
 #                             itself (Quickshell's DesktopEntries)
 #   settings.data             <name> -> JSON-able value, read as `ShellData.<name>`
 #
-# On a host the quickshell role fills these from `desktop.*`
+# On a host the `desktop` aspect fills these from `desktop.*`
 # (modules/desktop/options.nix); the bare wrapper has an empty bar.
 #
 #   Theme.qml       singleton: colors (base00..), fonts, sizes, opacities of
@@ -213,20 +213,13 @@ in
       wrappers.quickshell = w.program (program pkgs);
     };
 
-  # Opt-in per host (`roles = [ "quickshell" ]`). Takes what the host's roles
-  # registered in `desktop.*` (modules/desktop/options.nix); the niri role
-  # picks the start command and the launcher key up from there.
-  #
-  # Comes with what every desktop needs, from modules/desktop/: the shutdown
-  # menu, idle daemon and low battery warnings (power/), the lock screen and
-  # polkit agent (auth/), the status widgets (bar/), the wallpaper daemon and
-  # picker (wallpaper/), the notification daemon (notifications.nix), the
-  # session basics (session.nix) and the look of GTK and Qt programs
-  # (theme.nix).
-  flake.modules.nixos.quickshell =
+  # The shell of the `desktop` aspect (modules/desktop/options.nix): takes what
+  # the host's modules registered in `desktop.*`; niri's part picks the start
+  # command and the launcher key up from there.
+  flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
-      barItems = lib.filterAttrs (_: i: i.enable) config.desktop.bar.items;
+      barItems = config.desktop.bar.items;
       quickshell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell.extend [
         {
           passthru.settings = {
@@ -246,19 +239,7 @@ in
       ];
     in
     {
-      imports = with self.modules.nixos; [
-        desktop
-        desktop-power
-        desktop-lock
-        desktop-polkit
-        desktop-notifications
-        desktop-idle
-        desktop-battery
-        desktop-widgets
-        desktop-wallpaper
-        desktop-session
-        desktop-theme
-      ];
+      key = "modules/wrappers/quickshell/default.nix";
 
       environment.systemPackages = [ quickshell ];
       desktop.startup = [ (lib.getExe quickshell) ];

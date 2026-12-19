@@ -1,6 +1,7 @@
-# `checks.desktop-roles`: the desktop roles are independent, each combination
-# of them evaluates and takes from the others only what they registered, and
-# what they registered ends up in the tree of the shell and the greeter.
+# `checks.desktop-roles`: the `desktop` aspect alone and with `greeter`,
+# `drives` and `fingerprint` evaluates, the parts take from each other only
+# what they registered, and what they registered ends up in the tree of the
+# shell and the greeter.
 #
 #   nix build .#checks.x86_64-linux.desktop-roles
 #
@@ -34,31 +35,45 @@
           ++ map (r: self.modules.nixos.${r}) roles;
         }).config;
       host = hostWith { };
+      # a facter report, as modules/nixos-configurations.nix hands it to a host
+      withReport = report: {
+        options.host-context = lib.mkOption { type = lib.types.raw; };
+        config.host-context.facter.report = report;
+      };
 
+      shell = host [ "desktop" ];
       full = host [
-        "niri"
-        "quickshell"
+        "desktop"
+        "greeter"
+        "drives"
+        "fingerprint"
         "alacritty"
         "librewolf"
       ];
-      shellOnly = host [ "quickshell" ];
       withGreeter = host [
-        "niri"
+        "desktop"
         "greeter"
       ];
       withDrives = host [
-        "quickshell"
-        "removable-media"
+        "desktop"
+        "drives"
+      ];
+      withReader = host [
+        "desktop"
+        "fingerprint"
       ];
       scaledGreeter = hostWith { desktop.outputs.eDP-1.scale = 1.5; } [
-        "niri"
+        "desktop"
         "greeter"
       ];
-      noReader = hostWith { desktop.fingerprint = false; } [
-        "niri"
-        "quickshell"
-        "greeter"
-      ];
+      # wifi, bluetooth and a battery
+      laptop = hostWith (withReport {
+        hardware = {
+          bluetooth = [ { } ];
+          network_interface = [ { unix_device_names = [ "wlp170s0" ]; } ];
+          system.form_factor = "laptop";
+        };
+      }) [ "desktop" ];
       pam = c: name: c.security.pam.services.${name};
       # the reader is asked after the password (greetd and polkit)
       passwordFirst =
@@ -75,15 +90,15 @@
           p: (p.passthru.wrapperName or null) == "quickshell"
         ) null c.environment.systemPackages;
       quickshell = c: (quickshellPackage c).passthru.settings;
+      overlays = c: lib.attrNames (quickshell c).overlays;
 
       tests = {
         # the log out action comes with niri's session, the workspaces with
-        # niri, the rest from the defaults of the quickshell role
-        testShellGetsTheRegistrations = {
+        # niri, the rest from the shell's own parts
+        testShellAlone = {
           expr = {
-            entries = lib.attrNames (quickshell full).launcherEntries;
-            items = lib.attrNames (quickshell full).barItems;
-            overlays = lib.attrNames (quickshell full).overlays;
+            entries = lib.attrNames (quickshell shell).launcherEntries;
+            items = lib.attrNames (quickshell shell).barItems;
           };
           expected = {
             entries = [
@@ -105,7 +120,39 @@
               "Volume"
               "WallpaperButton"
             ];
+          };
+        };
+        # the other aspects' registrations reach the shell
+        testShellGetsTheRegistrations = {
+          expr = {
+            entries = lib.attrNames (quickshell full).launcherEntries;
+            items = lib.attrNames (quickshell full).barItems;
+            overlays = overlays full;
+          };
+          expected = {
+            entries = [
+              "drives-menu"
+              "network-menu"
+              "power-lock"
+              "power-logout"
+              "power-menu"
+              "power-poweroff"
+              "power-reboot"
+              "power-suspend"
+              "wallpaper"
+            ];
+            items = [
+              "Brightness"
+              "Clock"
+              "Drives"
+              "Network"
+              "NiriWorkspaces"
+              "PowerButton"
+              "Volume"
+              "WallpaperButton"
+            ];
             overlays = [
+              "DrivesMenu"
               "Idle"
               "LockScreen"
               "NetworkMenu"
@@ -116,7 +163,13 @@
             ];
           };
         };
-        # wifi, bluetooth and battery follow the hardware; any item can be switched off
+        # `desktop` is imported by the host, `greeter`, `drives` and
+        # `alacritty`: every part has a `key`, or its lists would double
+        testImportedTwice = {
+          expr = full.desktop.startup == lib.unique full.desktop.startup;
+          expected = true;
+        };
+        # what the facter helpers read from a report
         testWidgetHardware =
           let
             report.hardware = {
@@ -159,67 +212,75 @@
               ];
             };
           };
-        testWidgetSwitch = {
-          expr =
-            let
-              c = hostWith {
-                desktop.bar.items.Clock.enable = false;
-                desktop.bar.items.Battery.enable = true;
-              } [ "quickshell" ];
-              items = lib.attrNames (quickshell c).barItems;
-              overlays = lib.attrNames (quickshell c).overlays;
-              menus = hostWith { desktop.bar.items.Wifi.enable = true; } [ "quickshell" ];
-            in
-            {
-              clock = lib.elem "Clock" items;
-              battery = lib.elem "Battery" items;
-              upower = c.services.upower.enable;
-              wifi = lib.elem "Wifi" items;
-              # a menu goes with its widget
-              networkMenu = lib.elem "NetworkMenu" overlays;
-              wifiMenu = lib.elem "WifiMenu" overlays;
-              wifiMenuWhenOn = lib.elem "WifiMenu" (lib.attrNames (quickshell menus).overlays);
-              # and so does its launcher entry
-              wifiEntry = (quickshell c).launcherEntries ? wifi-menu;
-              wifiEntryWhenOn = (quickshell menus).launcherEntries ? wifi-menu;
-            };
+        # wifi, bluetooth and battery widgets, their menus and launcher
+        # entries follow the host's report
+        testWidgetFacter = {
+          expr = {
+            items = lib.attrNames (quickshell laptop).barItems;
+            menus = lib.filter (lib.hasSuffix "Menu") (overlays laptop);
+            entries = lib.filter (lib.hasSuffix "-menu") (lib.attrNames (quickshell laptop).launcherEntries);
+            bluetooth = laptop.hardware.bluetooth.enable;
+            upower = laptop.services.upower.enable;
+            noReport = lib.filter (
+              n:
+              lib.elem n [
+                "Wifi"
+                "Bluetooth"
+                "Battery"
+              ]
+            ) (lib.attrNames (quickshell shell).barItems);
+            noReportBluetooth = shell.hardware.bluetooth.enable;
+          };
           expected = {
-            clock = false;
-            battery = true;
+            items = [
+              "Battery"
+              "Bluetooth"
+              "Brightness"
+              "Clock"
+              "Network"
+              "NiriWorkspaces"
+              "PowerButton"
+              "Volume"
+              "WallpaperButton"
+              "Wifi"
+            ];
+            menus = [
+              "BluetoothMenu"
+              "NetworkMenu"
+              "PowerMenu"
+              "WifiMenu"
+            ];
+            entries = [
+              "bluetooth-menu"
+              "network-menu"
+              "power-menu"
+              "wifi-menu"
+            ];
+            bluetooth = true;
             upower = true;
-            wifi = false;
-            networkMenu = true;
-            wifiMenu = false;
-            wifiMenuWhenOn = true;
-            wifiEntry = false;
-            wifiEntryWhenOn = true;
+            noReport = [ ];
+            noReportBluetooth = false;
           };
         };
-        # the idle daemon is on, the battery warnings follow the hardware; both can be switched
+        # the idle daemon is always on, the battery warnings follow the report
         testIdleAndBattery =
           let
-            overlays = c: lib.attrNames (quickshell c).overlays;
-            off = hostWith {
-              desktop.idle.enable = false;
-              desktop.batteryWarning.enable = true;
-            } [ "quickshell" ];
+            libnotify =
+              c: lib.length (lib.filter (p: p.pname or "" == "libnotify") c.environment.systemPackages);
           in
           {
             expr = {
-              idle = lib.elem "Idle" (overlays shellOnly);
-              warnings = lib.elem "BatteryWarning" (overlays shellOnly);
-              idleOff = lib.elem "Idle" (overlays off);
-              warningsOn = lib.elem "BatteryWarning" (overlays off);
-              data = (quickshell shellOnly).data.idle;
-              libnotify = lib.length (
-                lib.filter (p: p.pname or "" == "libnotify") off.environment.systemPackages
-              );
+              idle = lib.elem "Idle" (overlays shell);
+              warnings = lib.elem "BatteryWarning" (overlays shell);
+              warningsLaptop = lib.elem "BatteryWarning" (overlays laptop);
+              data = (quickshell shell).data.idle;
+              libnotify = libnotify shell;
+              libnotifyLaptop = libnotify laptop;
             };
             expected = {
               idle = true;
               warnings = false;
-              idleOff = false;
-              warningsOn = true;
+              warningsLaptop = true;
               data = {
                 dim = 240;
                 lock = 300;
@@ -237,14 +298,15 @@
                   "quickshell ipc call lock lock; sleep 1; systemctl suspend"
                 ];
               };
-              libnotify = 1;
+              libnotify = 0;
+              libnotifyLaptop = 1;
             };
           };
         # the launcher runs terminal applications in the terminal's role, and hides them without one
         testTerminal = {
           expr = {
             alacritty = map (a: baseNameOf a) (quickshell full).data.terminal;
-            none = (quickshell shellOnly).data.terminal;
+            none = (quickshell shell).data.terminal;
           };
           expected = {
             alacritty = [
@@ -257,11 +319,11 @@
         # Hibernate is offered where there is a resume device, and locks first
         testHibernate =
           let
-            withSwap = hostWith { boot.resumeDevice = "/dev/disk/by-label/swap"; } [ "quickshell" ];
+            withSwap = hostWith { boot.resumeDevice = "/dev/disk/by-label/swap"; } [ "desktop" ];
           in
           {
             expr = {
-              noSwap = shellOnly.desktop.power.actions ? hibernate;
+              noSwap = shell.desktop.power.actions ? hibernate;
               swap = withSwap.desktop.power.actions ? hibernate;
               exec = withSwap.desktop.power.actions.hibernate.exec;
               entry = (quickshell withSwap).launcherEntries ? power-hibernate;
@@ -282,38 +344,14 @@
                 "Reboot"
                 "Suspend"
                 "Hibernate"
+                "Log out"
               ];
             };
           };
-        testShellAlone = {
+        testNiriStartup = {
           expr = {
-            entries = lib.attrNames (quickshell shellOnly).launcherEntries;
-            items = lib.attrNames (quickshell shellOnly).barItems;
-          };
-          expected = {
-            entries = [
-              "network-menu"
-              "power-lock"
-              "power-menu"
-              "power-poweroff"
-              "power-reboot"
-              "power-suspend"
-              "wallpaper"
-            ];
-            items = [
-              "Brightness"
-              "Clock"
-              "Network"
-              "PowerButton"
-              "Volume"
-              "WallpaperButton"
-            ];
-          };
-        };
-        testFullHost = {
-          expr = {
-            launcher = (niri full).launcher != null;
-            startup = lib.length (niri full).startup;
+            launcher = (niri shell).launcher != null;
+            startup = lib.length (niri shell).startup;
           };
           expected = {
             launcher = true;
@@ -325,30 +363,39 @@
         testFingerprint = {
           expr = {
             daemon = full.services.fprintd.enable;
+            persisted = lib.elem "/var/lib/fprint" full.persist.directories;
+            shell = (quickshell full).data.fingerprint;
             polkit = passwordFirst full "polkit-1";
-            greetd = passwordFirst withGreeter "quickshell-greeter-auth";
+            greetd = passwordFirst full "quickshell-greeter-auth";
             greetdUsesIt =
-              withGreeter.security.pam.services.greetd.rules.auth.login.modulePath == "quickshell-greeter-auth";
+              full.security.pam.services.greetd.rules.auth.login.modulePath == "quickshell-greeter-auth";
             # the lock screen's password service must not wait for the reader
             lockPasswordOnly = !(pam full "quickshell-lock").fprintAuth;
             lockReader = lib.hasInfix "pam_fprintd" (pam full "quickshell-lock-fingerprint").text;
+            # without the greeter there is no greeter service
+            noGreeter = withReader.security.pam.services ? quickshell-greeter-auth;
           };
           expected = {
             daemon = true;
+            persisted = true;
+            shell = true;
             polkit = true;
             greetd = true;
             greetdUsesIt = true;
             lockPasswordOnly = true;
             lockReader = true;
+            noGreeter = false;
           };
         };
         testNoReader = {
           expr = {
-            daemon = noReader.services.fprintd.enable;
-            lockReaderService = noReader.security.pam.services ? quickshell-lock-fingerprint;
+            daemon = withGreeter.services.fprintd.enable;
+            shell = (quickshell withGreeter).data.fingerprint;
+            lockReaderService = withGreeter.security.pam.services ? quickshell-lock-fingerprint;
           };
           expected = {
             daemon = false;
+            shell = false;
             lockReaderService = false;
           };
         };
@@ -357,12 +404,12 @@
         testKeyring =
           let
             bitwarden = host [
-              "niri"
+              "desktop"
               "greeter"
               "bitwarden"
             ];
             keepassxc = host [
-              "niri"
+              "desktop"
               "keepassxc"
             ];
           in
@@ -375,7 +422,7 @@
               # with both roles KeePassXC is the keyring
               both =
                 (host [
-                  "niri"
+                  "desktop"
                   "keepassxc"
                   "bitwarden"
                 ]).services.gnome.gnome-keyring.enable;
@@ -390,7 +437,7 @@
           };
         # external drives: the item, its menu and the launcher entry reach the
         # shell, and udiskie is started with the session
-        testRemovableMedia = {
+        testDrives = {
           expr = {
             item = (quickshell withDrives).barItems ? Drives;
             overlay = (quickshell withDrives).overlays ? DrivesMenu;
@@ -410,13 +457,8 @@
         testOutputs = {
           expr =
             lib.hasInfix ''output "eDP-1" { scale 1.5; }''
-              (niri (hostWith { desktop.outputs.eDP-1.scale = 1.5; } [ "niri" ])).extraConfig;
+              (niri (hostWith { desktop.outputs.eDP-1.scale = 1.5; } [ "desktop" ])).extraConfig;
           expected = true;
-        };
-        # without the shell niri binds no launcher
-        testNiriAlone = {
-          expr = (niri (host [ "niri" ])).launcher;
-          expected = null;
         };
         # the copy of the current wallpaper: the user may write it, the login screen read it
         testWallpaperCopy = {
@@ -439,7 +481,7 @@
     {
       checks.desktop-roles = pkgs.runCommand "check-desktop-roles" { nativeBuildInputs = [ pkgs.jq ]; } (
         if failed == [ ] then
-          # what the roles registered ends up in the tree of the wrapper
+          # what the parts registered ends up in the tree of the wrapper
           ''
             tree=${(quickshellPackage full).passthru.config.dir}
             test -e $tree/NiriWorkspaces.qml
@@ -476,8 +518,9 @@
             test -e $dtree/DriveList.qml
             grep -q 'DriveList' $dtree/qmldir
 
-            # everything started with the session exists
-            ${lib.concatMapStringsSep "\n" (c: "test -x ${c}") full.desktop.startup}
+            # everything the desktop starts with the session exists
+            # ponytail: udiskie's entry has arguments, so it is left out; S5 makes them units
+            ${lib.concatMapStringsSep "\n" (c: "test -x ${c}") shell.desktop.startup}
 
             # the picker offers the fetched collection, and the default is in it
             grep -qF '${full.desktop.wallpaper.directory}' $tree/ShellData.qml

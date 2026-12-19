@@ -1,21 +1,18 @@
-# External drives: udisks2 for the mounting and udiskie, started with the
+# External drives, opt-in per host (`roles = [ "drives" ]`), brings the
+# `desktop` aspect: udisks2 for the mounting and udiskie, started with the
 # session, to mount them the moment they are plugged in (under
 # /run/media/<user>/<label>) and say so in a notification.
 #
-#   roles = [ "workstation" "removable-media" "quickshell" ];
-#
-# With the quickshell role there is also a `Drives` bar item, which shows up
-# while an external drive is connected, and a menu (a click on the item, or
-# "Drives" in the launcher) to mount, unmount and eject them. Both are plain
-# contributions to `desktop.*` (modules/desktop/options.nix): without the shell they do
-# nothing, and the drives are still mounted by udiskie.
+# The shell gets a `Drives` bar item, which shows up while an external drive
+# is connected, and a menu (a click on the item, or "Drives" in the launcher)
+# to mount, unmount and eject them. Their QML is in modules/desktop/drives/.
 #
 # External means what the kernel reports as hotplug (USB sticks and disks, SD
 # card readers). Encrypted drives are not offered by the menu; udiskie unlocks
 # them only with a password prompt of its own, which is not set up here.
 { self, ... }:
 {
-  flake.modules.nixos.removable-media =
+  flake.modules.nixos.drives =
     { lib, pkgs, ... }:
     {
       imports = [ self.modules.nixos.desktop ];
