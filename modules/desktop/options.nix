@@ -4,9 +4,9 @@
 #
 # Roles contribute data and programs that can use it pick it up. A
 # contribution nobody consumes does nothing, and a consumer without
-# contributions just has less to show: the hyprland role registers its
-# workspaces whether or not the quickshell role is there, and quickshell works
-# without hyprland.
+# contributions just has less to show: the niri role registers its workspace
+# widget whether or not the quickshell role is there, and quickshell works
+# without niri.
 #
 # The rest of this folder is what the quickshell role imports, one folder per
 # feature with its QML next to the module that registers it (bar/, power/,
@@ -15,9 +15,8 @@
 # are in check.nix. `self.lib.quickshellIpc target function` is the argv of a
 # shell menu's `quickshell ipc call`.
 #
-#   desktop.workspaces       { name, monitor }  the workspace layout
-#   desktop.outputs.<name>    { scale }  per connector (`eDP-1`), for every
-#                             compositor; the others guess the scale themselves
+#   desktop.outputs.<name>    { scale }  per connector (`eDP-1`), for niri and
+#                             the greeter; niri guesses the others' scale
 #   desktop.bar.items.<Name>  a QML component for the bar: `position`, `order`
 #                             and `qml` (source text or a path). <Name> is the
 #                             QML type name, so it starts with a capital.
@@ -90,21 +89,6 @@ in
     key = "modules/desktop/options.nix";
 
     options.desktop = {
-      workspaces = mkOption {
-        type = types.listOf (
-          types.submodule {
-            options = {
-              name = mkOption { type = types.str; };
-              monitor = mkOption {
-                type = types.nullOr types.str;
-                default = null;
-              };
-            };
-          }
-        );
-        default = [ ];
-      };
-
       outputs = mkOption {
         type = types.attrsOf (
           types.submodule {

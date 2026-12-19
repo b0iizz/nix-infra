@@ -1,6 +1,6 @@
 // Wallpaper widget: `quickshell ipc call wallpaper toggle` opens a grid of the
 // images in the wallpaper directory, a click hands one to `wallpaper-set` (awww
-// with the transition of `desktop.wallpaper.transition`, or swaybg), Escape or
+// with the transition of `desktop.wallpaper.transition`), Escape or
 // a click next to it closes it.
 import QtQuick
 import Qt.labs.folderlistmodel

@@ -306,8 +306,6 @@ in
               "librewolf"
               "firefox"
               "niri"
-              "hyprland"
-              "sway"
             ]
           );
           librewolfOf =
@@ -355,12 +353,9 @@ in
                   and has("uBlock0@raymondhill.net")
                   and has("keepassxc-browser@keepassxc.org")' $policies
               grep -q keepassxc ${wrapper.passthru.package}/bin/librewolf
-              for f in ${c.programs.niri.package.passthru.config.file."config.kdl"} \
-                ${c.programs.hyprland.package.passthru.config.file."hyprland.lua"} \
-                ${c.programs.sway.package.passthru.config.file."config"}; do
-                grep -q librewolf $f
-                if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
-              done
+              f=${c.programs.niri.package.passthru.config.file."config.kdl"}
+              grep -q librewolf $f
+              if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
               touch $out
             ''
           else

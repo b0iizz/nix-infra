@@ -35,8 +35,6 @@ withInputs
           "removable-media"
           "greeter"
           "niri"
-          "hyprland"
-          "sway"
           "librewolf"
           "alacritty"
           "office"
@@ -110,11 +108,8 @@ withInputs
           (
             { pkgs, ... }:
             {
-              # niri until the Hyprland setup is finished
-              desktop.sessions.niri.order = 5;
-              # 188/120, a logical 1440x960: Hyprland refuses scales that leave
-              # 2256x1504 fractional (1.5 would) and warns at every start.
-              # Unset, Hyprland and sway guess larger.
+              # 188/120, a logical 1440x960: 2256x1504 divides into it
+              # exactly, which 1.5 would not
               desktop.outputs.eDP-1.scale = 1.566667;
 
               # the printer and the scanner at home (epkowa is unfree)

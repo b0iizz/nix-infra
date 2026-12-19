@@ -68,8 +68,7 @@
         }
       );
 
-      # works for any compositor: logind ends the session and with it the
-      # compositor. niri runs as a user unit outside the session, so stop it
+      # logind ends the session, but niri runs as a user unit outside it: stop it
       # first through the target it binds to, or the next niri login finds it
       # still running. If that kills this shell, niri-session ends the session.
       desktop.power.actions.logout = lib.mkIf (config.desktop.sessions != { }) (

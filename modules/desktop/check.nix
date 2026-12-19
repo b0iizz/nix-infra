@@ -36,37 +36,15 @@
       host = hostWith { };
 
       full = host [
-        "hyprland"
+        "niri"
         "quickshell"
         "alacritty"
         "librewolf"
       ];
-      hyprOnly = host [
-        "hyprland"
-        "alacritty"
-      ];
       shellOnly = host [ "quickshell" ];
       withGreeter = host [
-        "hyprland"
-        "greeter"
-      ];
-      twoCompositors = host [
-        "hyprland"
         "niri"
-        "quickshell"
         "greeter"
-      ];
-      threeCompositors = host [
-        "hyprland"
-        "niri"
-        "sway"
-        "quickshell"
-        "swaybg"
-      ];
-      bothDaemons = host [
-        "quickshell"
-        "swaybg"
-        "awww"
       ];
       withDrives = host [
         "quickshell"
@@ -77,7 +55,7 @@
         "greeter"
       ];
       noReader = hostWith { desktop.fingerprint = false; } [
-        "hyprland"
+        "niri"
         "quickshell"
         "greeter"
       ];
@@ -90,7 +68,7 @@
           at = pattern: lib.stringLength (lib.head (lib.splitString pattern text));
         in
         lib.hasInfix "pam_fprintd" text && at "pam_unix" < at "pam_fprintd";
-      hypr = c: c.programs.hyprland.package.passthru.settings;
+      niri = c: c.programs.niri.package.passthru.settings;
       quickshellPackage =
         c:
         lib.findFirst (
@@ -99,14 +77,13 @@
       quickshell = c: (quickshellPackage c).passthru.settings;
 
       tests = {
-        # the log out action comes from the hyprland role, the rest from the
-        # defaults of the quickshell role
+        # the log out action comes with niri's session, the workspaces with
+        # niri, the rest from the defaults of the quickshell role
         testShellGetsTheRegistrations = {
           expr = {
             entries = lib.attrNames (quickshell full).launcherEntries;
             items = lib.attrNames (quickshell full).barItems;
             overlays = lib.attrNames (quickshell full).overlays;
-            workspaces = lib.length (quickshell full).workspaces;
           };
           expected = {
             entries = [
@@ -123,10 +100,10 @@
               "Brightness"
               "Clock"
               "Network"
+              "NiriWorkspaces"
               "PowerButton"
               "Volume"
               "WallpaperButton"
-              "Workspaces"
             ];
             overlays = [
               "Idle"
@@ -137,7 +114,6 @@
               "PowerMenu"
               "WallpaperPicker"
             ];
-            workspaces = 9;
           };
         };
         # wifi, bluetooth and battery follow the hardware; any item can be switched off
@@ -313,7 +289,6 @@
           expr = {
             entries = lib.attrNames (quickshell shellOnly).launcherEntries;
             items = lib.attrNames (quickshell shellOnly).barItems;
-            workspaces = (quickshell shellOnly).workspaces;
           };
           expected = {
             entries = [
@@ -333,13 +308,12 @@
               "Volume"
               "WallpaperButton"
             ];
-            workspaces = [ ];
           };
         };
         testFullHost = {
           expr = {
-            launcher = (hypr full).launcher != null;
-            startup = lib.length (hypr full).startup;
+            launcher = (niri full).launcher != null;
+            startup = lib.length (niri full).startup;
           };
           expected = {
             launcher = true;
@@ -414,56 +388,6 @@
               keepassxcStarts = true;
             };
           };
-        # the compositors don't collide: both are sessions, there is one log out
-        testTwoCompositors = {
-          expr = {
-            sessions = map (s: s.name) (
-              lib.sortOn (s: s.order) (lib.attrValues twoCompositors.desktop.sessions)
-            );
-            logout = lib.attrNames (lib.filterAttrs (n: _: n == "logout") twoCompositors.desktop.power.actions);
-            niriLauncher = twoCompositors.programs.niri.package.passthru.settings.launcher != null;
-          };
-          expected = {
-            sessions = [
-              "Hyprland"
-              "niri"
-            ];
-            logout = [ "logout" ];
-            niriLauncher = true;
-          };
-        };
-        # every compositor has its own workspace widget, and swaybg is used
-        # unless awww is there too
-        testThreeCompositors = {
-          expr = {
-            items = lib.attrNames (quickshell threeCompositors).barItems;
-            sway = threeCompositors.programs.sway.enable;
-            daemons = [
-              full.desktop.wallpaper.daemon
-              threeCompositors.desktop.wallpaper.daemon
-              bothDaemons.desktop.wallpaper.daemon
-            ];
-          };
-          expected = {
-            items = [
-              "Brightness"
-              "Clock"
-              "Network"
-              "NiriWorkspaces"
-              "PowerButton"
-              "SwayWorkspaces"
-              "Volume"
-              "WallpaperButton"
-              "Workspaces"
-            ];
-            sway = true;
-            daemons = [
-              "awww"
-              "swaybg"
-              "awww"
-            ];
-          };
-        };
         # external drives: the item, its menu and the launcher entry reach the
         # shell, and udiskie is started with the session
         testRemovableMedia = {
@@ -482,43 +406,18 @@
             udisks = true;
           };
         };
-        testHyprlandAlone = {
-          expr = {
-            launcher = (hypr hyprOnly).launcher;
-            startup = (hypr hyprOnly).startup;
-          };
-          expected = {
-            launcher = null;
-            startup = [ ];
-          };
+        # an output's scale reaches niri
+        testOutputs = {
+          expr =
+            lib.hasInfix ''output "eDP-1" { scale 1.5; }''
+              (niri (hostWith { desktop.outputs.eDP-1.scale = 1.5; } [ "niri" ])).extraConfig;
+          expected = true;
         };
-        # an output's scale reaches every compositor
-        testOutputs =
-          let
-            c = hostWith { desktop.outputs.eDP-1.scale = 1.5; } [
-              "hyprland"
-              "niri"
-              "sway"
-            ];
-            extra = p: p.passthru.settings.extraConfig;
-          in
-          {
-            expr = {
-              hyprland = lib.last (hypr c).monitors;
-              niri = lib.hasInfix ''output "eDP-1" { scale 1.5; }'' (extra c.programs.niri.package);
-              sway = lib.hasInfix "output eDP-1 scale 1.5" (extra c.programs.sway.package);
-            };
-            expected = {
-              hyprland = {
-                output = "eDP-1";
-                scale = 1.5;
-                mode = "preferred";
-                position = "auto";
-              };
-              niri = true;
-              sway = true;
-            };
-          };
+        # without the shell niri binds no launcher
+        testNiriAlone = {
+          expr = (niri (host [ "niri" ])).launcher;
+          expected = null;
+        };
         # the copy of the current wallpaper: the user may write it, the login screen read it
         testWallpaperCopy = {
           expr = lib.elem "f /var/lib/wallpaper/joni 0644 joni users -" full.systemd.tmpfiles.rules;
@@ -532,7 +431,6 @@
         builtins.toJSON (
           (quickshell full).data
           // {
-            inherit ((quickshell full)) workspaces;
             launcherEntries = lib.attrValues (quickshell full).launcherEntries;
           }
         )
@@ -544,7 +442,7 @@
           # what the roles registered ends up in the tree of the wrapper
           ''
             tree=${(quickshellPackage full).passthru.config.dir}
-            test -e $tree/Workspaces.qml
+            test -e $tree/NiriWorkspaces.qml
             test -e $tree/PowerButton.qml
             grep -q '"Log out"' $tree/ShellData.qml
             grep -q 'PowerMenu {}' $tree/shell.qml
@@ -563,18 +461,13 @@
                   ${shellData} >/dev/null || { echo "QML reads ShellData.$name.$key, nothing sets it" >&2; exit 1; }
               done
 
-            # both setters keep the copy the lock and login screens show
+            # the setter keeps the copy the lock and login screens show
             grep -q 'cp -- "$1" "/var/lib/wallpaper/' ${full.desktop.data.wallpaper.set}
-            grep -q 'cp -- "$1" "/var/lib/wallpaper/' ${threeCompositors.desktop.data.wallpaper.set}
 
             # every sleep locks first, the lid's too
             grep -q "before-sleep 'quickshell ipc call lock lock; sleep 1'" ${
               lib.findFirst (lib.hasInfix "lock-before-sleep") "" full.desktop.startup
             }
-
-            # the swaybg scripts build (shellcheck) and the sway session finds its config
-            ${lib.concatMapStringsSep "\n" (c: "test -x ${c}") threeCompositors.desktop.startup}
-            grep -q -- '--config /nix/store' ${lib.getExe' threeCompositors.programs.sway.package "sway"}
 
             # the drives widget and its menu are in the tree
             dtree=${(quickshellPackage withDrives).passthru.config.dir}
@@ -599,15 +492,10 @@
             greeter=${lib.last (lib.splitString " " withGreeter.services.greetd.settings.default_session.command)}
             gtree=$(grep -o "path /nix/store/[^ ']*" $greeter | head -1 | cut -d' ' -f2)
             grep -q '"joni"' $gtree/GreeterData.qml
-            grep -q 'bin/start-hyprland' $gtree/GreeterData.qml
+            grep -q 'bin/niri-session' $gtree/GreeterData.qml
             grep -q '"saved":"/var/lib/wallpaper"' $gtree/GreeterData.qml
-
-            # with two compositors the greeter offers both, hyprland first
-            g2=${lib.last (lib.splitString " " twoCompositors.services.greetd.settings.default_session.command)}
-            g2tree=$(grep -o "path /nix/store/[^ ']*" $g2 | head -1 | cut -d' ' -f2)
-            grep -q 'start-hyprland.*niri-session' $g2tree/GreeterData.qml
             # the session of the niri wrapper finds its config
-            grep -q 'NIRI_CONFIG' ${lib.getExe' twoCompositors.programs.niri.package "niri-session"}
+            grep -q 'NIRI_CONFIG' ${lib.getExe' full.programs.niri.package "niri-session"}
 
             # the login screen has the session's scale, then starts the greeter
             set -- ${scaledGreeter.services.greetd.settings.default_session.command}

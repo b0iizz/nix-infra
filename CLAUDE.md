@@ -34,14 +34,14 @@ Re-check before relying on it:
 - It is graphical: niri session (greeter default), quickshell, greeter in cage. The QML runs on hardware now; read the running shell's log with `quickshell log --pid $(pgrep -f 'quickshell --path')`.
 - `nix.settings.trusted-users` stays at its default (root only): a trusted user is root through the Nix daemon, which made the sudo password worthless. Nothing in the tools needs it; root on a target is always trusted.
 - Never import store paths from a fleet host into this laptop's store (`nix copy --from`, `--no-check-sigs`): a broken-into host could plant paths that later deploys reuse.
-- Never run on hardware: the `lock-before-sleep` swayidle hook under hyprland and sway; hibernate and resume through the encrypted swap; a remote install.
+- Never run on hardware: hibernate and resume through the encrypted swap; a remote install.
 
 ## Commands
 
 ```sh
 nix flake check --no-build      # evaluates everything, 1-2 min: after every change
 nix build .#checks.x86_64-linux.lib   # or host-keys, desktop-roles, treefmt, check-flake-file,
-                                      # deploy-targets, niri-config, sway-config, neovim, neovim-keyboard, default-shell,
+                                      # deploy-targets, niri-config, neovim, neovim-keyboard, default-shell,
                                       # impermanence-rollback (a VM, as is a full flake check)
 nix build .#vm-test-prometheus  # installs the host in QEMU with the real provision CLI; minutes, needs /dev/kvm
 nix fmt                         # treefmt: nixfmt, prettier (also *.md), shfmt, taplo, ruff, qmlformat

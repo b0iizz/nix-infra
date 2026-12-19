@@ -1,7 +1,6 @@
 # Quickshell, wrapped: a QML tree assembled from `passthru.settings` and
 # `passthru.theme`, started with `--path`.
 #
-#   settings.workspaces       [ { name, monitor } ]
 #   settings.barItems         <Name> -> { position, order, qml }. Only the bar
 #                             and qmldir are made from it: whoever sets it also
 #                             adds `passthru.files."<Name>.qml"`, as file names
@@ -21,13 +20,13 @@
 #   Theme.qml       singleton: colors (base00..), fonts, sizes, opacities of
 #                   `passthru.theme`, e.g. `Theme.base0D`, `Theme.fontMonospace`,
 #                   `Theme.opacityDesktop`
-#   ShellData.qml   singleton: `workspaces` and `launcherEntries`
+#   ShellData.qml   singleton: `launcherEntries` and one property per `settings.data`
 #   Bar.qml         one panel per screen; the bar items by position and order
 #   Launcher.qml    toggled with `quickshell ipc call launcher toggle`
 #   <Item>.qml      one per bar item; may use Theme and ShellData
 #
 # The tree is flat on purpose: QML finds the types next to it through the
-# generated qmldir. Nothing in it knows about Hyprland or any other module.
+# generated qmldir. Nothing in it knows about niri or any other module.
 { self, lib, ... }:
 let
   w = self.lib.wrappers;
@@ -76,7 +75,6 @@ let
     (w.withPackage pkgs.quickshell)
     {
       passthru.settings = {
-        workspaces = _: [ ];
         barItems = _: { };
         overlays = _: { };
         components = _: { };
@@ -104,7 +102,6 @@ let
         shellData = qml.singleton (
           lib.concatStringsSep "\n" (
             [
-              (qml.property "var" "workspaces" (builtins.toJSON s.workspaces))
               (qml.property "var" "launcherEntries" (builtins.toJSON (lib.attrValues s.launcherEntries)))
             ]
             ++ lib.mapAttrsToList (n: v: qml.property "var" n (builtins.toJSON v)) s.data
@@ -217,8 +214,8 @@ in
     };
 
   # Opt-in per host (`roles = [ "quickshell" ]`). Takes what the host's roles
-  # registered in `desktop.*` (modules/desktop/options.nix); Hyprland (or whatever
-  # compositor) picks the start command and the launcher key up from there.
+  # registered in `desktop.*` (modules/desktop/options.nix); the niri role
+  # picks the start command and the launcher key up from there.
   #
   # Comes with what every desktop needs, from modules/desktop/: the shutdown
   # menu, idle daemon and low battery warnings (power/), the lock screen and
@@ -233,7 +230,6 @@ in
       quickshell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell.extend [
         {
           passthru.settings = {
-            workspaces = _: config.desktop.workspaces;
             barItems = _: barItems;
             overlays = _: config.desktop.overlays;
             components = _: config.desktop.components;

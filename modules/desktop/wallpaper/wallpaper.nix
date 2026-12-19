@@ -1,8 +1,6 @@
-# Wallpaper daemon (awww, the successor of swww, for its transitions, or the
-# lighter swaybg) and the widget to change it. Imported by the quickshell role
-# and by the `awww` and `swaybg` roles, which choose the daemon.
+# Wallpaper daemon (awww, the successor of swww, for its transitions) and the
+# widget to change it. Imported by the quickshell, lock and greeter roles.
 #
-#   desktop.wallpaper.daemon      "awww" or "swaybg"
 #   desktop.wallpaper.directory   where the picker looks for images, by default
 #                                 a collection fetched from GitHub (below)
 #   desktop.wallpaper.default     shown when there is nothing to restore
@@ -18,26 +16,14 @@
 #
 # Setting one also copies it to /var/lib/wallpaper/<user>, readable by all:
 # the lock screen shows it, and so does the login screen, which runs as
-# another user and cannot look into the homes; swaybg starts from it. Both
-# screens show the default for a user who has not chosen one yet.
+# another user and cannot look into the homes. Both screens show the default
+# for a user who has not chosen one yet.
 {
   self,
   lib,
   ...
 }:
 {
-  # Choose the daemon by role. Both are plain layer-shell clients, so they work
-  # in every compositor role. With both roles awww (priority 800) beats swaybg
-  # (900); with neither the option's default is awww.
-  flake.modules.nixos.awww = {
-    imports = [ self.modules.nixos.desktop-wallpaper ];
-    desktop.wallpaper.daemon = lib.mkOverride 800 "awww";
-  };
-  flake.modules.nixos.swaybg = {
-    imports = [ self.modules.nixos.desktop-wallpaper ];
-    desktop.wallpaper.daemon = lib.mkOverride 900 "swaybg";
-  };
-
   flake.modules.nixos.desktop-wallpaper =
     { config, pkgs, ... }:
     let
@@ -48,8 +34,8 @@
       saved = "/var/lib/wallpaper";
       current = "${saved}/$(id -un)";
 
-      # The picker runs `wallpaper-set <image>`, whatever the daemon is. The
-      # copy comes last: if it fails, the wallpaper is changed all the same.
+      # The picker runs `wallpaper-set <image>`. The copy comes last: if it
+      # fails, the wallpaper is changed all the same.
       setAwww = pkgs.writeShellApplication {
         name = "wallpaper-set";
         runtimeInputs = [ pkgs.coreutils ];
@@ -59,38 +45,6 @@
             --transition-duration ${toString cfg.transition.duration} \
             --transition-fps ${toString cfg.transition.fps}
           cp -- "$1" "${current}"
-        '';
-      };
-
-      # swaybg has no memory and shows one image per process: start the new
-      # process, then end the old ones.
-      setSwaybg = pkgs.writeShellApplication {
-        name = "wallpaper-set";
-        runtimeInputs = [
-          pkgs.swaybg
-          pkgs.coreutils
-          pkgs.procps
-          pkgs.util-linux
-        ];
-        text = ''
-          mapfile -t old < <(pgrep -x swaybg || true)
-          setsid swaybg -i "$1" -m fill >/dev/null 2>&1 &
-          sleep 0.5
-          [ ''${#old[@]} -eq 0 ] || kill "''${old[@]}"
-          cp -- "$1" "${current}"
-        '';
-      };
-      # Not through wallpaper-set: the copy would be copied onto itself.
-      restoreSwaybg = pkgs.writeShellApplication {
-        name = "wallpaper-restore";
-        runtimeInputs = [
-          pkgs.swaybg
-          pkgs.coreutils
-        ];
-        text = ''
-          file="${current}"
-          [ -s "$file" ] || file=${lib.escapeShellArg (toString cfg.default)}
-          if [ -f "$file" ]; then exec swaybg -i "$file" -m fill; fi
         '';
       };
 
@@ -141,18 +95,6 @@
       ];
 
       options.desktop.wallpaper = {
-        daemon = lib.mkOption {
-          type = lib.types.enum [
-            "awww"
-            "swaybg"
-          ];
-          default = "awww";
-          description = ''
-            awww has transitions, swaybg is the lighter one. Normally chosen by
-            the `awww` and `swaybg` roles; a host with both gets awww.
-          '';
-        };
-
         directory = lib.mkOption {
           type = lib.types.str;
           default = "${wallpapers}";
@@ -202,10 +144,10 @@
 
       config = {
         # awww's memory of the last image
-        persist.home.directories = lib.optional (cfg.daemon == "awww") ".cache/awww";
+        persist.home.directories = [ ".cache/awww" ];
         persist.directories = [ saved ];
         # the daemon restores the last image by running `awww` from PATH
-        environment.systemPackages = lib.optional (cfg.daemon == "awww") pkgs.awww;
+        environment.systemPackages = [ pkgs.awww ];
 
         # one file per user, which only that user may write
         systemd.tmpfiles.rules = [
@@ -215,18 +157,16 @@
           lib.filterAttrs (_: u: u.isNormalUser) config.users.users
         );
 
-        desktop.startup =
-          if cfg.daemon == "awww" then
-            [ (lib.getExe' pkgs.awww "awww-daemon") ]
-            ++ lib.optional (cfg.default != null) (lib.getExe setDefault)
-          else
-            [ (lib.getExe restoreSwaybg) ];
+        desktop.startup = [
+          (lib.getExe' pkgs.awww "awww-daemon")
+        ]
+        ++ lib.optional (cfg.default != null) (lib.getExe setDefault);
 
         desktop.overlays.WallpaperPicker.qml = ./WallpaperPicker.qml;
         desktop.data.wallpaper = {
           inherit (cfg) directory default;
           inherit saved;
-          set = lib.getExe (if cfg.daemon == "awww" then setAwww else setSwaybg);
+          set = lib.getExe setAwww;
         };
 
         desktop.bar.items.WallpaperButton = {

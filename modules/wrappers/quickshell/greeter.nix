@@ -12,7 +12,7 @@
 #                         (modules/desktop/wallpaper/wallpaper.nix); null for none
 #
 # The role `greeter` fills these from the host: its normal users and
-# `desktop.sessions`, which the compositor roles fill. As each is the wrapped
+# `desktop.sessions`, which the niri role fills. As it is the wrapped
 # compositor's own start command, logging in starts it with its config, no
 # session file involved.
 #
@@ -154,7 +154,7 @@ in
       assertions = [
         {
           assertion = config.desktop.sessions != { };
-          message = "the greeter role needs a compositor role that adds to `desktop.sessions` (hyprland, niri)";
+          message = "the greeter role needs a compositor role that adds to `desktop.sessions` (niri)";
         }
       ];
 

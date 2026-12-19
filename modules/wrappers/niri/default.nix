@@ -11,8 +11,6 @@
 #   settings.extraConfig  appended verbatim
 #
 # The KDL is niri's own, see https://yalter.github.io/niri/Configuration%3A-Introduction.html.
-# Less complete than the Hyprland wrapper on purpose: it is the stand-in until
-# that one is finished.
 { self, lib, ... }:
 let
   w = self.lib.wrappers;
@@ -216,9 +214,8 @@ in
       '';
     };
 
-  # Opt-in per host (`roles = [ "niri" ]`), next to or instead of `hyprland`.
-  # Takes what the other roles registered in `desktop.*`, like the Hyprland
-  # role does, and adds its workspace widget to the bar.
+  # Opt-in per host (`roles = [ "niri" ]`). Takes what the other roles
+  # registered in `desktop.*` and adds its workspace widget to the bar.
   flake.modules.nixos.niri =
     { config, pkgs, ... }:
     let

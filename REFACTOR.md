@@ -58,14 +58,14 @@ Checks: `browser-extensions`; drvPaths identical (task 4 included).
 
 ## S2: Removals (hyprland, sway, swaybg)
 
-- [ ] Delete `modules/wrappers/hyprland/` and `modules/wrappers/sway/` (including `checks.sway-config`).
-- [ ] prometheus: drop `hyprland` and `sway` from `roles`, and drop `desktop.sessions.niri.order` with its "until the Hyprland setup is finished" comment.
-- [ ] `modules/desktop/wallpaper/wallpaper.nix`: awww only. Remove `setSwaybg`, `restoreSwaybg`, the `awww` and `swaybg` roles and the `daemon` option. Keep `desktop.wallpaper.default`, which `roles/jellyfin-theme.nix` on atlas reads.
-- [ ] Remove `desktop.workspaces` (only hyprland filled it), along with `ShellData.workspaces` and `settings.workspaces` in the quickshell wrapper.
-- [ ] `modules/desktop/check.nix`: remove `twoCompositors`, `threeCompositors`, `hyprOnly`, `bothDaemons` and their tests, and the sway and hyprland parts of `testOutputs` and of the shell script. In `checks.browser-extensions`, drop the two roles from the role list and their configs from the grep.
-- [ ] Headers and messages that name hyprland or sway: `options.nix`, `quickshell/default.nix`, `niri/default.nix` ("stand-in"), `power.nix`, the greeter's assertion, `WallpaperPicker.qml`.
-- [ ] CLAUDE.md: remove the "never run lock-before-sleep under hyprland and sway" rule and `sway-config` from the check list.
-- [ ] `grep -rniE 'hyprland|sway' modules CLAUDE.md` finds only `swayidle` (lock-before-sleep keeps using it).
+- [x] Delete `modules/wrappers/hyprland/` and `modules/wrappers/sway/` (including `checks.sway-config`).
+- [x] prometheus: drop `hyprland` and `sway` from `roles`, and drop `desktop.sessions.niri.order` with its "until the Hyprland setup is finished" comment.
+- [x] `modules/desktop/wallpaper/wallpaper.nix`: awww only. Remove `setSwaybg`, `restoreSwaybg`, the `awww` and `swaybg` roles and the `daemon` option. Keep `desktop.wallpaper.default`, which `roles/jellyfin-theme.nix` on atlas reads.
+- [x] Remove `desktop.workspaces` (only hyprland filled it), along with `ShellData.workspaces` and `settings.workspaces` in the quickshell wrapper.
+- [x] `modules/desktop/check.nix`: remove `twoCompositors`, `threeCompositors`, `hyprOnly`, `bothDaemons` and their tests, and the sway and hyprland parts of `testOutputs` and of the shell script. In `checks.browser-extensions`, drop the two roles from the role list and their configs from the grep.
+- [x] Headers and messages that name hyprland or sway: `options.nix`, `quickshell/default.nix`, `niri/default.nix` ("stand-in"), `power.nix`, the greeter's assertion, `WallpaperPicker.qml`.
+- [x] CLAUDE.md: remove the "never run lock-before-sleep under hyprland and sway" rule and `sway-config` from the check list.
+- [x] `grep -rniE 'hyprland|sway' modules CLAUDE.md` finds only `swayidle` (lock-before-sleep keeps using it).
 
 Checks: `desktop-roles`, `browser-extensions`, `niri-config`. Hardware: log in, wallpaper picker, lock before sleep (close the lid).
 
@@ -156,11 +156,14 @@ What sessions learned that changes later sessions. Newest at the bottom.
 - S1: **the drvPath no-change proof cannot hold as written.** The `current-flake` activation snippet links the flake's own source to `/run/current-flake`, and atlas's `jellyfin-setup` restart triggers name secret files inside that source, so every commit changes every host's drvPath. Instead, run `nix-diff` and check that only `The input source named source` differs. Also, a query file that `toJSON`s drvPaths needs `builtins.unsafeDiscardStringContext`, or `writeText` builds all three systems. The user, 2026-12-19: identical drvPaths are a sanity check, not a gate.
 - S1: `registry.adminKeys` is gone (the user's choice). `registry.rootKeys` is now only the admins' generated FIDO2 keys.
 - S1: `_copyparty.nix` is a function of the flake's `{ config, lib }`, not a NixOS module, because it reads `config.wireguard.resolved` and `config.registry.secretsDir`. `_jellyfin.nix` also took the Jellyfin lines from atlas's facts module (gateway entry, port 8096, memory limit, `mediaPaths`).
+- S2: dropping `programs.hyprland` and `programs.sway` loses nothing prometheus needs (nixpkgs 4fe25e1): niri's module keeps polkit, dconf, `graphical-desktop` and the gnome/gtk portals, rtkit comes from `session.nix`, and xwayland-satellite brings its own Xwayland. Gone: the wlr and hyprland portals, the system-wide `programs.xwayland`, `/etc/sway`.
+- S2: `check.nix` tests on niri now. `testFullHost` reads niri's `startup` and `launcher` (S5 replaces them with user units). The awww role is gone with the swaybg one; `desktop-wallpaper` is still imported by quickshell, lock and greeter.
 - Worktree sessions: `EnterWorktree` branches from `origin/main`, which was far behind the local `main` on 2026-12-19. Check `git log HEAD..main` first, or `git reset --hard main` in a fresh worktree.
 
 ## Log
 
-| Session     | Date       | Result                                                                                        | Not done / risks                                        |
-| ----------- | ---------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| S0 plan     | 2026-12-19 | this file                                                                                     | —                                                       |
-| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source | not deployed (nothing changes but `/run/current-flake`) |
+| Session     | Date       | Result                                                                                                                                     | Not done / risks                                                           |
+| ----------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| S0 plan     | 2026-12-19 | this file                                                                                                                                  | —                                                                          |
+| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source                                              | not deployed (nothing changes but `/run/current-flake`)                    |
+| S2 removals | 2026-12-19 | hyprland, sway, swaybg and `desktop.workspaces` gone; flake check, desktop-roles, browser-extensions, niri-config green; prometheus builds | not deployed: the user logs in, opens the wallpaper picker, closes the lid |
