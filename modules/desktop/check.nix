@@ -42,7 +42,7 @@
       };
 
       shell = host [ "desktop" ];
-      full = host [
+      fullRoles = [
         "desktop"
         "greeter"
         "drives"
@@ -50,6 +50,7 @@
         "alacritty"
         "librewolf"
       ];
+      full = host fullRoles;
       withGreeter = host [
         "desktop"
         "greeter"
@@ -67,13 +68,16 @@
         "greeter"
       ];
       # wifi, bluetooth and a battery
-      laptop = hostWith (withReport {
+      laptopReport = withReport {
         hardware = {
           bluetooth = [ { } ];
           network_interface = [ { unix_device_names = [ "wlp170s0" ]; } ];
           system.form_factor = "laptop";
         };
-      }) [ "desktop" ];
+      };
+      laptop = hostWith laptopReport [ "desktop" ];
+      # every part of the shell and the greeter: what qmllint reads
+      fullLaptop = hostWith laptopReport fullRoles;
       pam = c: name: c.security.pam.services.${name};
       # the reader is asked after the password (greetd and polkit)
       passwordFirst =
@@ -641,13 +645,15 @@
 
             grep -q 'AuthView {' $gtree/Greeter.qml
 
-            # qmllint over the full host's greeter tree: every file of the
-            # shell, and ShellData with every key, the greeter's too. Its
-            # qmldir is written as Quickshell writes it at run time.
-            greeter=${lib.last (lib.splitString " " full.services.greetd.settings.default_session.command)}
+            # qmllint over the greeter tree of a laptop with every role: every
+            # file of the shell (the battery, Wi-Fi and Bluetooth parts too),
+            # and ShellData with every key, the greeter's too. Its qmldir is
+            # written as Quickshell writes it at run time.
+            greeter=${lib.last (lib.splitString " " fullLaptop.services.greetd.settings.default_session.command)}
             ftree=$(grep -o "'/nix/store/[^']*/Greeter.qml'" $greeter | tr -d "'" | xargs dirname)
             cp -r $ftree lint
             chmod -R u+w lint
+            for f in Battery BatteryWarning Wifi WifiMenu Bluetooth BluetoothMenu Drives Greeter; do test -e lint/$f.qml; done
             for f in lint/[A-Z]*.qml; do
               n=$(basename $f .qml)
               if grep -q '^pragma Singleton' $f; then echo "singleton $n 1.0 $n.qml"; else echo "$n 1.0 $n.qml"; fi

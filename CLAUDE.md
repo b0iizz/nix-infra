@@ -49,7 +49,7 @@ nix run .#write-flake           # regenerate flake.nix after adding an input
 nix develop                     # provision, deploy, host-keys, agenix, rage, with completions
 ```
 
-Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-roles`, which also runs qmllint over the full host's tree (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-test-prometheus`. `modules/lib`: `lib`.
+Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-roles`, which also runs qmllint over the tree of a laptop test host with every role (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-test-prometheus`. `modules/lib`: `lib`.
 
 ## Where things are
 
