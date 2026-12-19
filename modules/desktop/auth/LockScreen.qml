@@ -52,9 +52,9 @@ Scope {
                 root.startFinger();
         }
 
-        // lock-before-sleep calls this after every sleep: the reader comes
-        // back reset, the conversation from before the sleep may hang, and the
-        // quick failures while it starts up must not use up the retries
+        // lock-before-sleep calls this after every sleep: the conversation
+        // from before the sleep would only time out up to 30 s later, so
+        // start the reader afresh with the quick retries
         function resume(): void {
             if (!sessionLock.locked || !root.fingerprint)
                 return;
@@ -91,20 +91,24 @@ Scope {
 
         config: "quickshell-lock-fingerprint"
         onCompleted: result => {
-            // A reader that is missing or has no prints ends at once, so those
-            // retries are limited. A timeout (30 s) is not one: the screen may
-            // stay locked for hours.
+            // A reader that is missing, waking up or has no prints ends at
+            // once: after a few quick retries the next ones come slowly, but
+            // they never stop, so a reader that comes back late (after a
+            // sleep) works again. A timeout (30 s) is not a quick failure:
+            // the screen may stay locked for hours.
             if (Date.now() - root.fingerStarted > 5000)
                 root.fingerprintRetries = 0;
-            if (!root.unlockOn(result) && root.fingerprintRetries++ < root.maxFingerprintRetries)
+            if (!root.unlockOn(result)) {
+                root.fingerprintRetries++;
                 retry.start();
+            }
         }
     }
 
     Timer {
         id: retry
 
-        interval: 1500
+        interval: root.fingerprintRetries > root.maxFingerprintRetries ? 30000 : 1500
         onTriggered: if (sessionLock.locked)
             root.startFinger()
     }
