@@ -97,9 +97,14 @@
       quickshellPackage =
         c:
         lib.findFirst (
-          p: (p.passthru.wrapperName or null) == "quickshell"
+          p: (p.configuration.infoModuleName or null) == "ShellData"
         ) null c.environment.systemPackages;
-      quickshell = c: (quickshellPackage c).passthru.settings;
+      # what the host registered for the shell; the script below reads the tree
+      quickshell = c: {
+        barItems = c.desktop.bar.items;
+        inherit (c.desktop) overlays data;
+        launcherEntries = c.desktop.launcher.entries;
+      };
       overlays = c: lib.attrNames (quickshell c).overlays;
 
       tests = {
@@ -541,30 +546,34 @@
 
       # what ShellData holds on the full host
       shellData = pkgs.writeText "shell-data.json" (
-        builtins.toJSON (
-          (quickshell full).data
-          // {
-            launcherEntries = lib.attrValues (quickshell full).launcherEntries;
-          }
-        )
+        builtins.toJSON (quickshellPackage full).configuration.info
       );
+      # the tree and the ShellData module of a host's shell
+      tree = c: (quickshellPackage c).passthru.generatedConfigDir;
+      data = c: "${quickshellPackage c}/qml-path-dirs/ShellData/ShellData.qml";
     in
     {
       checks.desktop-roles = pkgs.runCommand "check-desktop-roles" { nativeBuildInputs = [ pkgs.jq ]; } (
         if failed == [ ] then
           # what the parts registered ends up in the tree of the wrapper
           ''
-            tree=${(quickshellPackage full).passthru.config.dir}
+            tree=${tree full}
+            data=${data full}
             test -e $tree/NiriWorkspaces.qml
             test -e $tree/PowerButton.qml
-            grep -q '"Log out"' $tree/ShellData.qml
-            grep -q 'PowerMenu {}' $tree/shell.qml
-            grep -q 'LockScreen {}' $tree/shell.qml
-            grep -q 'PolkitAgent {}' $tree/shell.qml
-            grep -q 'Notifications {}' $tree/shell.qml
-            grep -q 'WallpaperPicker {}' $tree/shell.qml
+            grep -q '"name":"NiriWorkspaces","position":"left"' $data
+            grep -q '"Log out"' $data
+            for o in PowerMenu LockScreen PolkitAgent Notifications WallpaperPicker; do
+              grep -q "\"$o\"" $data
+              test -e $tree/$o.qml
+            done
             test -e $tree/WallpaperButton.qml
-            grep -q 'bin/wallpaper-set"' $tree/ShellData.qml
+            grep -q 'bin/wallpaper-set"' $data
+            # plain files in one directory, as QML and qmllint need them
+            test -z "$(find $tree -type l)"
+            # ShellData is a module of its own: a file that reads it imports it
+            missing=$(grep -L '^import ShellData$' $(grep -l 'ShellData\.' $tree/*.qml) || true)
+            if [ -n "$missing" ]; then echo "read ShellData without importing it: $missing" >&2; exit 1; fi
             grep -q -- '--transition-type grow' ${full.desktop.data.wallpaper.set}
 
             # every ShellData.<name>.<key> the QML reads is set by some module
@@ -581,11 +590,11 @@
             grep -q "before-sleep 'quickshell ipc call lock lock; sleep 1'" ${execStart full "lock-before-sleep"}
 
             # the drives widget and its menu are in the tree
-            dtree=${(quickshellPackage withDrives).passthru.config.dir}
-            grep -q 'DrivesMenu {}' $dtree/shell.qml
-            grep -q 'Drives {}' $dtree/Bar.qml
+            dtree=${tree withDrives}
+            grep -q '"DrivesMenu"' ${data withDrives}
+            grep -q '"name":"Drives"' ${data withDrives}
+            test -e $dtree/Drives.qml
             test -e $dtree/DriveList.qml
-            grep -q 'DriveList' $dtree/qmldir
 
             # every program started with the session exists
             ${lib.concatMapStringsSep "\n" (
@@ -593,13 +602,13 @@
             ) sessionUnits}
 
             # the picker offers the fetched collection, and the default is in it
-            grep -qF '${full.desktop.wallpaper.directory}' $tree/ShellData.qml
+            grep -qF '${full.desktop.wallpaper.directory}' $data
             test -e '${full.desktop.wallpaper.default}'
-            grep -q 'AuthView' $tree/qmldir
-            grep -q 'WheelArea' $tree/qmldir
+            test -e $tree/AuthView.qml
+            test -e $tree/WheelArea.qml
             grep -q 'AuthView {' $tree/LockScreen.qml
             grep -q 'AuthForm {' $tree/PolkitAgent.qml
-            grep -q 'fingerprint' $tree/ShellData.qml
+            grep -q 'fingerprint' $data
 
             # the greeter gets the users and the compositor's start command
             greeter=${lib.last (lib.splitString " " withGreeter.services.greetd.settings.default_session.command)}

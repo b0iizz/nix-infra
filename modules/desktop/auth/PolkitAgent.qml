@@ -5,6 +5,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Polkit
 import Quickshell.Wayland
+import ShellData
 
 Scope {
     id: root

@@ -1,39 +1,32 @@
-# Quickshell, wrapped: a QML tree assembled from `passthru.settings` and
-# `passthru.theme`, started with `--path`.
+# Quickshell, wrapped with nix-wrapper-modules' own quickshell module
+# (`wlib.wrapperModules.quickshell`, new engine: modules/wrappers/modules.nix),
+# started with `--path` on a static QML tree. Nix hands the QML only data:
 #
-#   settings.barItems         <Name> -> { position, order, qml }. Only the bar
-#                             and qmldir are made from it: whoever sets it also
-#                             adds `passthru.files."<Name>.qml"`, as file names
-#                             cannot come from the finished wrapper.
-#   settings.overlays         <Name> -> { qml }, instantiated in shell.qml. Same
-#                             rule as for the bar items.
-#   settings.components       <Name> -> { qml }, in the tree and the qmldir but
-#                             not instantiated. Same rule as for the bar items.
-#   settings.launcherEntries  <name> -> { name, exec, icon }: what the launcher
-#                             offers besides the desktop entries it finds
-#                             itself (Quickshell's DesktopEntries)
-#   settings.data             <name> -> JSON-able value, read as `ShellData.<name>`
+#   components.<Name>   a file of the tree, `<Name>.qml` (QML text)
+#   info.<name>         a JSON value, read in QML as `ShellData.<name>` after
+#                       `import ShellData` (upstream's `info` module, renamed)
+#
+# The tree: Shell.qml (shell.qml), Bar.qml, Theme.qml, Launcher.qml and a
+# qmldir that only names the Theme singleton; QML finds the other files of
+# the tree beside it. ShellData holds:
+#
+#   theme            the wrapper's theme (modules/wrappers/theme.nix), which
+#                    Theme.qml turns into `Theme.base0D`, `Theme.fontMonospace`, ...
+#   bar              [ { name, position } ] by order: Bar.qml loads `<name>.qml`
+#   overlays         [ name ]: Shell.qml loads `<name>.qml`
+#   launcherEntries  [ { name, exec, confirm } ], besides the desktop entries
+#                    the launcher finds itself (Quickshell's DesktopEntries)
 #
 # On a host the `desktop` aspect fills these from `desktop.*`
-# (modules/desktop/options.nix); the bare wrapper has an empty bar.
-#
-#   Theme.qml       singleton: colors (base00..), fonts, sizes, opacities of
-#                   `passthru.theme`, e.g. `Theme.base0D`, `Theme.fontMonospace`,
-#                   `Theme.opacityDesktop`
-#   ShellData.qml   singleton: `launcherEntries` and one property per `settings.data`
-#   Bar.qml         one panel per screen; the bar items by position and order
-#   Launcher.qml    toggled with `quickshell ipc call launcher toggle`
-#   <Item>.qml      one per bar item; may use Theme and ShellData
-#
-# The tree is flat on purpose: QML finds the types next to it through the
-# generated qmldir. Nothing in it knows about niri or any other module.
+# (modules/desktop/options.nix), and every `desktop.data.<name>` becomes
+# `ShellData.<name>`; the bare wrapper has an empty bar. Files are copied as
+# text, not linked, so the tree is plain files in one directory.
 { self, lib, ... }:
 let
-  w = self.lib.wrappers;
-
   cap = s: lib.toUpper (builtins.substring 0 1 s) + builtins.substring 1 (-1) s;
 
-  # QML source for the trees of the shell and the greeter (`self.lib.quickshell`)
+  # ponytail: the greeter's generated tree (greeter.nix) until it joins this
+  # one (REFACTOR.md S7, second step)
   qml = {
     singleton = body: ''
       pragma Singleton
@@ -71,138 +64,8 @@ let
       + "\n";
   };
 
-  program = pkgs: [
-    (w.withPackage pkgs.quickshell)
-    {
-      passthru.settings = {
-        barItems = _: { };
-        overlays = _: { };
-        components = _: { };
-        launcherEntries = _: { };
-        data = _: { };
-      };
-    }
-    (
-      final:
-      let
-        s = final.passthru.settings;
-        t = final.passthru.theme;
-
-        items = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
-          lib.mapAttrsToList (name: i: i // { inherit name; }) s.barItems
-        );
-        overlays = lib.attrNames s.overlays;
-        components = lib.attrNames s.components;
-        badNames = lib.filter (n: builtins.match "[A-Z][A-Za-z0-9]*" n == null) (
-          map (i: i.name) items ++ overlays ++ components
-        );
-        inPosition =
-          p: lib.concatMapStringsSep "\n" (i: "${i.name} {}") (lib.filter (i: i.position == p) items);
-
-        shellData = qml.singleton (
-          lib.concatStringsSep "\n" (
-            [
-              (qml.property "var" "launcherEntries" (builtins.toJSON (lib.attrValues s.launcherEntries)))
-            ]
-            ++ lib.mapAttrsToList (n: v: qml.property "var" n (builtins.toJSON v)) s.data
-          )
-        );
-
-        bar = ''
-          import QtQuick
-          import QtQuick.Layouts
-          import Quickshell
-
-          Scope {
-              Variants {
-                  model: Quickshell.screens
-
-                  PanelWindow {
-                      required property var modelData
-
-                      screen: modelData
-                      anchors {
-                          top: true
-                          left: true
-                          right: true
-                      }
-                      implicitHeight: 32
-                      color: Qt.alpha(Theme.base00, Theme.opacityDesktop)
-
-                      RowLayout {
-                          anchors {
-                              left: parent.left
-                              leftMargin: 8
-                              verticalCenter: parent.verticalCenter
-                          }
-                          spacing: 8
-          ${inPosition "left"}
-                      }
-
-                      RowLayout {
-                          anchors.centerIn: parent
-                          spacing: 8
-          ${inPosition "center"}
-                      }
-
-                      RowLayout {
-                          anchors {
-                              right: parent.right
-                              rightMargin: 8
-                              verticalCenter: parent.verticalCenter
-                          }
-                          spacing: 14
-          ${inPosition "right"}
-                      }
-                  }
-              }
-          }
-        '';
-      in
-      {
-        passthru.files = {
-          "shell.qml" = _: ''
-            import Quickshell
-
-            ShellRoot {
-                Bar {}
-                Launcher {}
-            ${lib.concatMapStringsSep "\n" (n: "    ${n} {}") overlays}
-            }
-          '';
-          "qmldir" =
-            _:
-            qml.qmldir
-              [
-                "Theme"
-                "ShellData"
-              ]
-              (
-                [
-                  "Theme"
-                  "ShellData"
-                  "Bar"
-                  "Launcher"
-                ]
-                ++ map (i: i.name) items
-                ++ overlays
-                ++ components
-              );
-          "Theme.qml" = _: qml.theme t;
-          "ShellData.qml" = _: shellData;
-          # the check is in a value: the names of the files may not depend on `final`
-          "Bar.qml" =
-            _:
-            assert lib.assertMsg (badNames == [ ])
-              "quickshell: bar items, overlays and components are QML types and need a capitalised name: ${toString badNames}";
-            bar;
-          "Launcher.qml" = _: ./Launcher.qml;
-        };
-
-        passthru.wrapper.flags.__append = [ "--path ${final.passthru.config.dir}" ];
-      }
-    )
-  ];
+  # `desktop`'s `qml` is text or a path; the tree gets text either way
+  text = q: if builtins.isPath q then builtins.readFile q else q;
 in
 {
   flake.lib.quickshell = qml;
@@ -210,7 +73,32 @@ in
   perSystem =
     { pkgs, ... }:
     {
-      wrappers.quickshell = w.program (program pkgs);
+      wrapperModules.quickshell =
+        { config, wlib, ... }:
+        {
+          imports = [ wlib.wrapperModules.quickshell ];
+
+          package = pkgs.quickshell;
+          # ponytail: its QML2_IMPORT_PATH reaches what the launcher starts;
+          # harmless unless a program imports a module named ShellData
+          infoModuleName = "ShellData";
+          configFile = text ./Shell.qml;
+          components = lib.mapAttrs (_: text) {
+            Bar = ./Bar.qml;
+            Theme = ./Theme.qml;
+            Launcher = ./Launcher.qml;
+          };
+          constructFiles.qmldir = {
+            relPath = "${config.binName}-config/qmldir";
+            content = "singleton Theme 1.0 Theme.qml\n";
+          };
+          info = {
+            inherit (config) theme;
+            bar = [ ];
+            overlays = [ ];
+            launcherEntries = [ ];
+          };
+        };
     };
 
   # The shell of the `desktop` aspect (modules/desktop/options.nix): takes what
@@ -219,27 +107,38 @@ in
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
-      barItems = config.desktop.bar.items;
-      quickshell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell.extend [
-        {
-          passthru.settings = {
-            barItems = _: barItems;
-            overlays = _: config.desktop.overlays;
-            components = _: config.desktop.components;
-            launcherEntries = _: config.desktop.launcher.entries;
-            data = _: config.desktop.data;
-          };
-        }
-        # file names cannot come from the settings, see modules/wrappers/files.nix
-        {
-          passthru.files = lib.mapAttrs' (name: c: lib.nameValuePair "${name}.qml" (_: c.qml)) (
-            barItems // config.desktop.overlays // config.desktop.components
-          );
-        }
-      ];
+      d = config.desktop;
+      items = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
+        lib.mapAttrsToList (name: i: i // { inherit name; }) d.bar.items
+      );
+      quickshell = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell.wrap {
+        components = lib.mapAttrs (_: c: text c.qml) (d.bar.items // d.overlays // d.components);
+        info = d.data // {
+          bar = map (i: { inherit (i) name position; }) items;
+          overlays = lib.attrNames d.overlays;
+          launcherEntries = lib.attrValues d.launcher.entries;
+        };
+      };
+      # the tree's own files would be merged with a part of the same name
+      badNames = lib.filter (
+        n:
+        builtins.match "[A-Z][A-Za-z0-9]*" n == null
+        || lib.elem n [
+          "Bar"
+          "Theme"
+          "Launcher"
+        ]
+      ) (lib.attrNames (d.bar.items // d.overlays // d.components));
     in
     {
       key = "modules/wrappers/quickshell/default.nix";
+
+      assertions = [
+        {
+          assertion = badNames == [ ];
+          message = "quickshell: bar items, overlays and components are QML types and need a capitalised name other than Bar, Theme and Launcher: ${toString badNames}";
+        }
+      ];
 
       environment.systemPackages = [ quickshell ];
 

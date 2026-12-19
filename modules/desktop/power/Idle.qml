@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
 import Quickshell.Wayland
+import ShellData
 
 Scope {
     readonly property var cfg: ShellData.idle

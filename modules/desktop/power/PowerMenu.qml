@@ -3,6 +3,7 @@
 // takes a second click.
 import QtQuick
 import Quickshell
+import ShellData
 
 Menu {
     id: root

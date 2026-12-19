@@ -4,6 +4,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
+import ShellData
 
 Scope {
     id: root

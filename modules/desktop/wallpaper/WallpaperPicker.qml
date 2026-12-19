@@ -5,6 +5,7 @@
 import QtQuick
 import Qt.labs.folderlistmodel
 import Quickshell
+import ShellData
 
 Menu {
     id: root
