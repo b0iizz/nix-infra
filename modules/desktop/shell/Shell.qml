@@ -1,6 +1,6 @@
 // The shell's entry point (shell.qml of the tree): the bar, the launcher and
 // every overlay the host's modules registered, loaded by file name from
-// ShellData.overlays (modules/wrappers/quickshell/default.nix).
+// ShellData.overlays (modules/desktop/shell/quickshell.nix).
 import Quickshell
 import ShellData
 

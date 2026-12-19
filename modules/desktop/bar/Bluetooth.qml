@@ -1,5 +1,5 @@
 // Bar item: bluetooth icon, colored by state; click opens BluetoothMenu, double
-// click switches the adapter. Only on hosts with a bluetooth controller (modules/desktop/widgets.nix).
+// click switches the adapter. Only on hosts with a bluetooth controller (modules/desktop/bar/widgets.nix).
 import QtQuick
 import Quickshell
 import Quickshell.Bluetooth

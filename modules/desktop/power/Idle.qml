@@ -1,5 +1,5 @@
 // Idle daemon: dim, lock and suspend after the configured seconds without
-// input (`desktop.idle.*`, modules/desktop/idle.nix). Each step is its own
+// input (`desktop.idle.*`, modules/desktop/power/idle.nix). Each step is its own
 // monitor on the compositor's idle notifications, which also honour the
 // programs that inhibit idling.
 import QtQuick

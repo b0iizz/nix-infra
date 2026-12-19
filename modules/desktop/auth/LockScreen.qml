@@ -5,7 +5,7 @@
 // The password and the fingerprint are checked by two PAM conversations at the
 // same time, as the user running the shell: the password one answers to what
 // is typed, the fingerprint one to the reader. Whichever succeeds unlocks.
-// The PAM services are in modules/desktop/lock.nix.
+// The PAM services are in modules/desktop/auth/lock.nix.
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -126,7 +126,7 @@ Scope {
         WlSessionLockSurface {
             AuthView {
                 anchors.fill: parent
-                // the copy of the current one (modules/desktop/wallpaper.nix)
+                // the copy of the current one (modules/desktop/wallpaper/wallpaper.nix)
                 wallpaper: "file://" + ShellData.wallpaper.saved + "/" + root.user
                 fallback: ShellData.wallpaper.default ? "file://" + ShellData.wallpaper.default : ""
                 users: [root.user]

@@ -1,5 +1,5 @@
 // Bar item: battery icon and charge, green while charging, yellow below 30%
-// and red below 15%. Only on hosts with a battery (modules/desktop/widgets.nix).
+// and red below 15%. Only on hosts with a battery (modules/desktop/bar/widgets.nix).
 import QtQuick
 import Quickshell.Services.UPower
 

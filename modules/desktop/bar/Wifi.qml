@@ -1,5 +1,5 @@
 // Bar item: wifi icon and signal strength; click opens WifiMenu. Only
-// on hosts with a wifi interface (modules/desktop/widgets.nix).
+// on hosts with a wifi interface (modules/desktop/bar/widgets.nix).
 import QtQuick
 import Quickshell
 import Quickshell.Networking

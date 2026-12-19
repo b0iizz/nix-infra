@@ -4,7 +4,7 @@
 // of the lock screen.
 //
 // With a fingerprint reader greetd's PAM stack asks for the password first and
-// the reader second (modules/wrappers/quickshell/greeter.nix): an empty answer
+// the reader second (modules/desktop/greeter/greeter.nix): an empty answer
 // moves on to the reader.
 import QtQuick
 import Quickshell

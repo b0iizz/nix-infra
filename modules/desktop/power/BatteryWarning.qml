@@ -1,6 +1,6 @@
 // Low battery warnings: a notification at `low` percent, an urgent one at
 // `critical`, each once until the battery charges again
-// (`desktop.batteryWarning.*`, modules/desktop/battery.nix).
+// (`desktop.batteryWarning.*`, modules/desktop/power/battery.nix).
 import QtQuick
 import Quickshell
 import Quickshell.Services.UPower
