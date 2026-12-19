@@ -49,10 +49,10 @@ S9 can come between any of S4 to S8.
 
 ## S1: Cleanups (_no-op_ apart from task 4)
 
-- [ ] **Split atlas.** Move the Jellyfin, Minecraft and copyparty blocks of `modules/hosts/atlas/default.nix` into `_jellyfin.nix`, `_minecraft.nix` and `_copyparty.nix` in the same folder, and import them in `registry.hosts.atlas.modules`. import-tree skips paths with `_` (the precedent is `modules/wrappers/neovim/_nixd-options.nix`). The file keeps the host's facts: roles, deploy, disks, network, the reverse-proxy entries if they read better there.
-- [ ] **users.nix knobs.** Remove `registry.userPolicy.mutableUsers`, `perHostPasswords` and `sudoNeedsPassword`, and hard-code their current values (`false`, `true`, `true`). Remove the commented-out key in `registry.adminKeys` (`modules/flake-root.nix`). If nothing sets `adminKeys` either, ask the user before removing the option and the two error messages that mention it (`images.nix`, `nixos-configurations.nix`).
-- [ ] **One aspect per file.** Move `laptop` out of `modules/roles/workstation.nix` into `roles/laptop.nix`, and `printing` and `scanning` out of `roles/office.nix` into their own files. Every header gets updated.
-- [ ] **Browser native hosts.** In `flake.lib.withBrowserExtensions` (`modules/wrappers/firefox/default.nix`), move `nativeMessagingHosts` out of `lib.optionalAttrs (config.browser.extensions != { })`. Extend `checks.browser-extensions` with a host whose role sets only a native host, and make it fail once without the fix. prometheus's drvPath stays the same, because keepassxc sets both.
+- [x] **Split atlas.** Move the Jellyfin, Minecraft and copyparty blocks of `modules/hosts/atlas/default.nix` into `_jellyfin.nix`, `_minecraft.nix` and `_copyparty.nix` in the same folder, and import them in `registry.hosts.atlas.modules`. import-tree skips paths with `_` (the precedent is `modules/wrappers/neovim/_nixd-options.nix`). The file keeps the host's facts: roles, deploy, disks, network, the reverse-proxy entries if they read better there.
+- [x] **users.nix knobs.** Remove `registry.userPolicy.mutableUsers`, `perHostPasswords` and `sudoNeedsPassword`, and hard-code their current values (`false`, `true`, `true`). Remove the commented-out key in `registry.adminKeys` (`modules/flake-root.nix`). If nothing sets `adminKeys` either, ask the user before removing the option and the two error messages that mention it (`images.nix`, `nixos-configurations.nix`).
+- [x] **One aspect per file.** Move `laptop` out of `modules/roles/workstation.nix` into `roles/laptop.nix`, and `printing` and `scanning` out of `roles/office.nix` into their own files. Every header gets updated.
+- [x] **Browser native hosts.** In `flake.lib.withBrowserExtensions` (`modules/wrappers/firefox/default.nix`), move `nativeMessagingHosts` out of `lib.optionalAttrs (config.browser.extensions != { })`. Extend `checks.browser-extensions` with a host whose role sets only a native host, and make it fail once without the fix. prometheus's drvPath stays the same, because keepassxc sets both.
 
 Checks: `browser-extensions`; drvPaths identical (task 4 included).
 
@@ -153,10 +153,14 @@ Checks: `neovim`, `neovim-keyboard`, `neovim-which-key`, `neovim-gitsigns`, a fu
 
 What sessions learned that changes later sessions. Newest at the bottom.
 
-- (none yet)
+- S1: **the drvPath no-change proof cannot hold as written.** The `current-flake` activation snippet links the flake's own source to `/run/current-flake`, and atlas's `jellyfin-setup` restart triggers name secret files inside that source, so every commit changes every host's drvPath. Instead, run `nix-diff` and check that only `The input source named source` differs. Also, a query file that `toJSON`s drvPaths needs `builtins.unsafeDiscardStringContext`, or `writeText` builds all three systems. The user, 2026-12-19: identical drvPaths are a sanity check, not a gate.
+- S1: `registry.adminKeys` is gone (the user's choice). `registry.rootKeys` is now only the admins' generated FIDO2 keys.
+- S1: `_copyparty.nix` is a function of the flake's `{ config, lib }`, not a NixOS module, because it reads `config.wireguard.resolved` and `config.registry.secretsDir`. `_jellyfin.nix` also took the Jellyfin lines from atlas's facts module (gateway entry, port 8096, memory limit, `mediaPaths`).
+- Worktree sessions: `EnterWorktree` branches from `origin/main`, which was far behind the local `main` on 2026-12-19. Check `git log HEAD..main` first, or `git reset --hard main` in a fresh worktree.
 
 ## Log
 
-| Session | Date       | Result    | Not done / risks |
-| ------- | ---------- | --------- | ---------------- |
-| S0 plan | 2026-12-19 | this file | —                |
+| Session     | Date       | Result                                                                                        | Not done / risks                                        |
+| ----------- | ---------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| S0 plan     | 2026-12-19 | this file                                                                                     | —                                                       |
+| S1 cleanups | 2026-12-19 | 4 commits, flake check and browser-extensions green; drvPaths differ only by the flake source | not deployed (nothing changes but `/run/current-flake`) |
