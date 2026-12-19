@@ -62,7 +62,7 @@
         "desktop"
         "fingerprint"
       ];
-      scaledGreeter = hostWith { niri.outputs.eDP-1.scale = 1.5; } [
+      scaledGreeter = hostWith { niri.settings.outputs.eDP-1.scale = 1.5; } [
         "desktop"
         "greeter"
       ];
@@ -83,7 +83,7 @@
           at = pattern: lib.stringLength (lib.head (lib.splitString pattern text));
         in
         lib.hasInfix "pam_fprintd" text && at "pam_unix" < at "pam_fprintd";
-      niri = c: c.programs.niri.package.passthru.settings;
+      niri = c: c.programs.niri.package.configuration.settings;
       # what `full` starts with the session, as user units
       sessionUnits = [
         "awww-daemon"
@@ -384,15 +384,21 @@
               "Mod+Shift+L"
             ];
             launcher = (niri shell).binds."Mod+Space";
-            noStartup = (niri shell) ? startup;
+            noStartup = (niri shell).spawn-at-startup ++ (niri shell).spawn-sh-at-startup;
           };
           expected = {
             bound = [ ];
             killMode = "process";
             keepassxcStays = true;
             binds = [ ];
-            launcher = ''spawn "quickshell" "ipc" "call" "launcher" "toggle"'';
-            noStartup = false;
+            launcher.spawn = [
+              "quickshell"
+              "ipc"
+              "call"
+              "launcher"
+              "toggle"
+            ];
+            noStartup = [ ];
           };
         };
         # keepassxc and bitwarden no longer bring the desktop
@@ -601,8 +607,14 @@
             grep -q '"joni"' $gtree/GreeterData.qml
             grep -qF '["${lib.getExe' withGreeter.programs.niri.package "niri-session"}"]' $gtree/GreeterData.qml
             grep -q '"saved":"/var/lib/wallpaper"' $gtree/GreeterData.qml
-            # the session of the niri wrapper finds its config
-            grep -q 'NIRI_CONFIG' ${lib.getExe' full.programs.niri.package "niri-session"}
+            # niri-session starts niri.service, whose unit runs the wrapper and
+            # reloads its config on a deploy; only the wrapper sets NIRI_CONFIG
+            niri=${full.programs.niri.package}
+            unit=$niri/share/systemd/user/niri.service
+            grep -qxF "ExecStart=$niri/bin/niri --session" $unit
+            grep -qx 'X-ReloadIfChanged=true' $unit
+            grep -q 'NIRI_CONFIG' $niri/bin/niri
+            if grep -q 'NIRI_CONFIG' $niri/bin/niri-session; then echo "niri-session is wrapped" >&2; exit 1; fi
 
             # the login screen has the session's scale, then starts the greeter
             set -- ${scaledGreeter.services.greetd.settings.default_session.command}
@@ -610,9 +622,8 @@
             grep -qx 'exec "$@"' $5
             test -x "$6"
             # and niri gets the same
-            grep -qxF 'output "eDP-1" { scale 1.5; }' ${
-              scaledGreeter.programs.niri.package.passthru.config.file."config.kdl"
-            }
+            grep -A1 -F '"output" "eDP-1"' ${scaledGreeter.programs.niri.package.configuration.constructFiles.generatedConfig.outPath} \
+              | grep -qF '"scale" 1.5'
 
             # the lock screen and the login screen are the same files
             cmp $tree/AuthView.qml $gtree/AuthView.qml

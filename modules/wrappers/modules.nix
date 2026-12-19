@@ -20,6 +20,9 @@
 # unless a module says otherwise, so `$HOME` in `env` stays literal: expand it
 # in `runShell`, or give that entry `esc-fn = wlib.escapeShellArgWithEnv`. `wrapper.override` and `.overrideAttrs` act on the package,
 # `wrapper.wrap { ... }` adds a module to the wrapper itself.
+#
+# `self.lib.wlib` is upstream's lib outside the wrappers, for NixOS options
+# that must merge like a wrapper's (modules/wrappers/niri).
 {
   withInputs,
   self,
@@ -40,6 +43,8 @@ withInputs
       wlib = inputs.nix-wrapper-modules.lib;
     in
     {
+      config.flake.lib.wlib = wlib;
+
       options.perSystem = flake-parts-lib.mkPerSystemOption {
         options.wrapperModules = lib.mkOption {
           type = lib.types.lazyAttrsOf lib.types.deferredModule;

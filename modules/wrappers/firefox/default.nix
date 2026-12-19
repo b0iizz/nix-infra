@@ -353,7 +353,7 @@ in
                   and has("uBlock0@raymondhill.net")
                   and has("keepassxc-browser@keepassxc.org")' $policies
               grep -q keepassxc ${wrapper.passthru.package}/bin/librewolf
-              f=${c.programs.niri.package.passthru.config.file."config.kdl"}
+              f=${c.programs.niri.package.configuration.constructFiles.generatedConfig.outPath}
               grep -q librewolf $f
               if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
               touch $out

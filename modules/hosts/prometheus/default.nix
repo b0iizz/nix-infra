@@ -110,7 +110,7 @@ withInputs
             {
               # 188/120, a logical 1440x960: 2256x1504 divides into it
               # exactly, which 1.5 would not
-              niri.outputs.eDP-1.scale = 1.566667;
+              niri.settings.outputs.eDP-1.scale = 1.566667;
 
               # the printer and the scanner at home (epkowa is unfree)
               services.printing.drivers = with pkgs; [

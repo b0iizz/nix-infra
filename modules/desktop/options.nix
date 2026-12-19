@@ -17,8 +17,8 @@
 #
 # Wi-Fi, Bluetooth and battery parts follow the host's facter report
 # (modules/lib/facter.nix). The tests of this contract are in check.nix.
-# niri's part (modules/wrappers/niri) declares `niri.binds` and
-# `niri.outputs`, which the features write to directly.
+# niri's part (modules/wrappers/niri) declares `niri.settings`, which the
+# features write to directly.
 #
 #   self.lib.quickshellIpc target function   argv of `quickshell ipc call`, for
 #                             the shell's menus, the lock and the launcher

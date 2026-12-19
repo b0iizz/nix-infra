@@ -14,7 +14,7 @@
 # `niri-session` of the wrapped niri (`programs.niri.package`), so logging in
 # starts niri with its config, no session file involved.
 #
-# cage takes no scale, so the role sets `niri.outputs` through wlr-randr
+# cage takes no scale, so the role sets the scales of `niri.settings.outputs` through wlr-randr
 # before the greeter starts, for the same size as in the session.
 #
 # The screen is the lock screen's: AuthView and AuthForm are the same files
@@ -107,6 +107,7 @@ in
           wallpaper = _: { inherit (config.desktop.data.wallpaper) saved default; };
         };
       };
+      scaled = lib.filterAttrs (_: o: o ? scale) (config.niri.settings.outputs or { });
       # ponytail: set once at start, a screen plugged in at the login screen keeps cage's guess
       scale = pkgs.writeShellApplication {
         name = "greeter-scale";
@@ -117,7 +118,7 @@ in
             lib.concatStrings (
               lib.mapAttrsToList (
                 n: o: "wlr-randr --output ${lib.escapeShellArg n} --scale ${builtins.toJSON o.scale} || true\n"
-              ) config.niri.outputs
+              ) scaled
             )
           }exec "$@"
         '';
@@ -144,7 +145,7 @@ in
           user = "greeter";
           # -d: no title bar; cage asks clients to draw their own otherwise
           command = "${lib.getExe cage} -d -s -- ${
-            lib.optionalString (config.niri.outputs != { }) "${lib.getExe scale} "
+            lib.optionalString (scaled != { }) "${lib.getExe scale} "
           }${lib.getExe greeter}";
         };
       };

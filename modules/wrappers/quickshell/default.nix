@@ -255,7 +255,7 @@ in
         }
       ];
 
-      niri.binds."Mod+Space" = self.lib.niriSpawn (self.lib.quickshellIpc "launcher" "toggle");
+      niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
 
       # the launcher runs the applications that want a terminal with
       # `xdg-terminal-exec`; the terminal's role picks the terminal
