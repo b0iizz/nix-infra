@@ -3,7 +3,7 @@
 # Database Settings > Remote). nixpkgs has 2.7.12, so the role builds the beta
 # from nixpkgs' recipe with Qt 6, which 2.8 needs.
 #
-#   roles = [ "workstation" "keepassxc" ];
+#   roles = [ "workstation" "keepassxc" ];   # brings the `desktop` aspect (until S5)
 #
 # The host's LibreWolf and Firefox get the KeePassXC-Browser extension and its
 # native messaging host (see `browser-extensions` in

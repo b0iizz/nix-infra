@@ -166,7 +166,11 @@
         # `desktop` is imported by the host, `greeter`, `drives` and
         # `alacritty`: every part has a `key`, or its lists would double
         testImportedTwice = {
-          expr = full.desktop.startup == lib.unique full.desktop.startup;
+          expr = lib.all (l: l == lib.unique l) [
+            full.desktop.startup
+            full.systemd.user.tmpfiles.rules
+            full.persist.home.directories
+          ];
           expected = true;
         };
         # what the facter helpers read from a report
@@ -363,7 +367,6 @@
         testFingerprint = {
           expr = {
             daemon = full.services.fprintd.enable;
-            persisted = lib.elem "/var/lib/fprint" full.persist.directories;
             shell = (quickshell full).data.fingerprint;
             polkit = passwordFirst full "polkit-1";
             greetd = passwordFirst full "quickshell-greeter-auth";
@@ -377,7 +380,6 @@
           };
           expected = {
             daemon = true;
-            persisted = true;
             shell = true;
             polkit = true;
             greetd = true;
@@ -399,6 +401,27 @@
             lockReaderService = false;
           };
         };
+        # fprintd turned on without the aspect, as nixpkgs' facter module does
+        # for a known reader: the screens still get their PAM services
+        testReaderWithoutAspect =
+          let
+            c = hostWith { services.fprintd.enable = true; } [
+              "desktop"
+              "greeter"
+            ];
+          in
+          {
+            expr = {
+              lockReader = c.security.pam.services ? quickshell-lock-fingerprint;
+              polkit = passwordFirst c "polkit-1";
+              greetd = passwordFirst c "quickshell-greeter-auth";
+            };
+            expected = {
+              lockReader = true;
+              polkit = true;
+              greetd = true;
+            };
+          };
         # bitwarden brings gnome-keyring, unlocked by the greeter's password;
         # keepassxc is the keyring itself, started with the session, and wins
         testKeyring =

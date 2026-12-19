@@ -80,7 +80,7 @@ in
       wrappers.alacritty = w.program (program pkgs);
     };
 
-  # Opt-in per host (`roles = [ "alacritty" ]`), not part of `base`.
+  # Opt-in per host (`roles = [ "alacritty" ]`), not part of `base`; brings the `desktop` aspect (until S5).
   flake.modules.nixos.alacritty =
     { pkgs, ... }:
     let

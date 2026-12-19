@@ -10,7 +10,7 @@
 #
 # `greeter` (modules/wrappers/quickshell/greeter.nix) and `drives`
 # (modules/roles/drives.nix, its QML in drives/) import `desktop`;
-# `fingerprint` (auth/fingerprint.nix) is fprintd and its PAM services.
+# `fingerprint` (auth/fingerprint.nix) turns fprintd on; the screens follow fprintd.
 # `desktop` may be imported more than once, so every part sets a `key`:
 # without one, the module system takes a second import for another module,
 # declares its options twice and doubles its lists.
@@ -156,7 +156,7 @@ in
         default = [ ];
       };
 
-      # graphical sessions to log in to, one per compositor role; the first by
+      # graphical sessions to log in to (niri's part fills it); the first by
       # order is the greeter's default
       sessions = entries { inherit order; };
 
