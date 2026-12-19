@@ -90,6 +90,14 @@ withInputs
               persist.directories = [ "/var/lib/boltd" ];
               # PlatformIO toolchains and platforms (large downloads)
               persist.home.directories = [ ".platformio" ];
+              # Seeed XIAO nRF54LM20A: its onboard CMSIS-DAP probe (flashing)
+              # and serial port go to dialout, which joni is in. PlatformIO's
+              # own udev rules only know other Seeed boards. Not TAG+="uaccess":
+              # extraRules land in 99-local.rules, after 73-seat-late applies it.
+              # ModemManager would probe the serial port and garble the first lines.
+              services.udev.extraRules = ''
+                ATTRS{idVendor}=="2886", ATTRS{idProduct}=="0068", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
+              '';
 
               programs.git.config.user = {
                 name = "Jonathan Grebe";
