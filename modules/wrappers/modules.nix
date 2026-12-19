@@ -18,7 +18,7 @@
 # features every wrapper gets, `flake.modules.wrapper.default` (theme.nix,
 # persist.nix). Wrappers are shell scripts (`wrapperImplementation = "shell"`)
 # unless a module says otherwise, so `$HOME` in `env` stays literal: expand it
-# in `runShell`. `wrapper.override` and `.overrideAttrs` act on the package,
+# in `runShell`, or give that entry `esc-fn = wlib.escapeShellArgWithEnv`. `wrapper.override` and `.overrideAttrs` act on the package,
 # `wrapper.wrap { ... }` adds a module to the wrapper itself.
 {
   withInputs,

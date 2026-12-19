@@ -12,6 +12,9 @@
 # is kept across reboots on hosts with `disko-root-impermanence`. (~/.gitconfig
 # would have to be a bind-mounted file, which git can't replace when it saves.)
 #
+# Only bin/git is wrapped, but git-upload-pack, git-receive-pack and
+# git-upload-archive are relative links to it, so they run the wrapper too.
+#
 # `checks.git` runs the wrapper and checks that `.config/git` reaches the persist
 # list of prometheus.
 {
