@@ -64,7 +64,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 
 - Every module starts with a header comment: what it is, how to use it, where it is imported. Change it with the code. Other comments say why, in short plain sentences.
 - A module that several roles import sets `key = "modules/<path>.nix"`, so its options are declared once.
-- What Nix owns (store paths, commands, settings) reaches QML only through `desktop.data`, read as `ShellData.<name>` (the greeter: `GreeterData`). No store paths in QML.
+- What Nix owns (store paths, commands, settings) reaches QML only through `desktop.data`, read as `ShellData.<name>` after `import ShellData`, in the shell and the greeter alike. No store paths in QML.
 - Tests: `lib.runTests` sets checked in a `runCommand` (`checks.lib`, `checks.desktop-roles`); machines with `pkgs.testers.runNixOSTest`.
 - A `ponytail:` comment marks an accepted shortcut and names its limit.
 - Commits: `<area>: <what>`, e.g. `quickshell: idle daemon and low battery warnings`, after `nix fmt`.
@@ -85,7 +85,7 @@ Audits and reviews: use the `ponytail-audit` and `ponytail-review` skills. Witho
 
 - A new file Nix "cannot find": flakes see only git-tracked files. `git add` it first; the tools do that for the files they write.
 - What starts with the session is a systemd user unit made with `self.lib.sessionService` (`modules/desktop/options.nix`): bound to `graphical-session.target`, with the session's PATH. Add a new one to `sessionUnits` in `check.nix`, which tests the binding and runs `test -x` on the first word of its `ExecStart`. A deploy restarts changed user units: set `restartIfChanged = false` where that loses work (keepassxc).
-- The same check fails when QML reads a `ShellData.<name>.<key>` that no module sets. `AuthView.qml` and `AuthForm.qml` are shared with the greeter tree byte for byte (`cmp` in the check).
+- The same check fails when QML reads a `ShellData.<name>.<key>` that no module sets. A file that reads `ShellData` without `import ShellData` fails it too.
 - `writeShellApplication` puts its `runtimeInputs` first on PATH, so stubs further back never win. Tests use `provision-cli.withRuntimeInputs [ stubs ]` from `modules/lib/cli.nix`, as `modules/vm-test.nix` does for `nix`, `disko`, `ssh`, `ssh-keyscan` and `nixos-anywhere`. `nixos-install --system` calls only `nix-env`, so a stubbed `nix` does not break it.
 - NixOS test scripts are type-checked: an `if` on a constant fails (`redundant-condition`). Generate the line in Nix with `lib.optionalString`, one line per interpolation, minding Python's indentation.
 - LUKS in a VM test: give the VM 4 GiB, since argon2 takes 1 GiB. Answer with `wait_for_console_text("Please enter passphrase")` and `send_console`. Root and swap are logical volumes in one LUKS volume, so one prompt (systemd initrd, the default). `age: no identity matched` lines are expected: the throwaway host key cannot decrypt the host's secrets.

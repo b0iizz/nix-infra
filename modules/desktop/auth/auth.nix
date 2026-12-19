@@ -1,6 +1,6 @@
 # What the places that ask for a password share, part of the `desktop` aspect:
 # the QML they are built from (AuthForm, AuthView), used by the lock screen,
-# the polkit agent and (through its own tree) the greeter. The fingerprint
+# the polkit agent and the greeter (the same tree, Greeter.qml). The fingerprint
 # reader is the `fingerprint` aspect (fingerprint.nix); the screens offer it
 # when fprintd is on.
 {

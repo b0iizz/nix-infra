@@ -25,53 +25,10 @@
 # text, not linked, so the tree is plain files in one directory.
 { self, lib, ... }:
 let
-  cap = s: lib.toUpper (builtins.substring 0 1 s) + builtins.substring 1 (-1) s;
-
-  # ponytail: the greeter's generated tree (greeter.nix) until it joins this
-  # one (REFACTOR.md S7, second step)
-  qml = {
-    singleton = body: ''
-      pragma Singleton
-      import QtQuick
-      import Quickshell
-
-      Singleton {
-      ${body}
-      }
-    '';
-
-    property =
-      type: name: value:
-      "    readonly property ${type} ${name}: ${value}";
-
-    # Theme.qml from `passthru.theme`
-    theme =
-      t:
-      qml.singleton (
-        lib.concatStringsSep "\n" (
-          lib.mapAttrsToList (n: v: qml.property "color" n (builtins.toJSON "#${v}")) t.colors
-          ++ lib.mapAttrsToList (n: v: qml.property "string" "font${cap n}" (builtins.toJSON v)) t.fonts
-          ++ lib.mapAttrsToList (n: v: qml.property "int" "size${cap n}" (toString v)) t.sizes
-          ++ lib.mapAttrsToList (n: v: qml.property "real" "opacity${cap n}" (builtins.toJSON v)) t.opacity
-          ++ [ (qml.property "bool" "dark" (lib.boolToString (t.polarity == "dark"))) ]
-        )
-      );
-
-    # qmldir listing `types`; those in `singletons` as singletons
-    qmldir =
-      singletons: types:
-      lib.concatMapStringsSep "\n" (
-        t: "${lib.optionalString (builtins.elem t singletons) "singleton "}${t} 1.0 ${t}.qml"
-      ) types
-      + "\n";
-  };
-
   # `desktop`'s `qml` is text or a path; the tree gets text either way
   text = q: if builtins.isPath q then builtins.readFile q else q;
 in
 {
-  flake.lib.quickshell = qml;
-
   perSystem =
     { pkgs, ... }:
     {
@@ -89,6 +46,8 @@ in
             Bar = ./Bar.qml;
             Theme = ./Theme.qml;
             Launcher = ./Launcher.qml;
+            # the greeter's entry point (greeter.nix)
+            Greeter = ./Greeter.qml;
           };
           info = {
             inherit (config) theme;
@@ -125,37 +84,49 @@ in
           "Bar"
           "Theme"
           "Launcher"
+          "Greeter"
         ]
       ) (lib.attrNames (d.bar.items // d.overlays // d.components));
     in
     {
       key = "modules/wrappers/quickshell/default.nix";
 
-      assertions = [
-        {
-          assertion = badNames == [ ];
-          message = "quickshell: bar items, overlays and components are QML types and need a capitalised name other than Bar, Theme and Launcher: ${toString badNames}";
-        }
-      ];
+      # the greeter starts the same tree at Greeter.qml (greeter.nix)
+      options.desktop.shell = lib.mkOption {
+        type = lib.types.package;
+        readOnly = true;
+        internal = true;
+        default = quickshell;
+        description = "The host's shell, the wrapper with its tree and ShellData.";
+      };
 
-      environment.systemPackages = [ quickshell ];
+      config = {
+        assertions = [
+          {
+            assertion = badNames == [ ];
+            message = "quickshell: bar items, overlays and components are QML types and need a capitalised name other than Bar, Theme, Launcher and Greeter: ${toString badNames}";
+          }
+        ];
 
-      systemd.user.services.quickshell = lib.mkMerge [
-        (self.lib.sessionService (lib.getExe quickshell))
-        {
-          # What the launcher starts stays in this unit's cgroup, and a deploy
-          # restarts a changed unit: stop only the shell, not the programs.
-          # It also keeps the "Log out" action running past the target's stop.
-          # ponytail: the programs share the shell's cgroup; start them in
-          # scopes of their own (systemd-run --user --scope) if that matters
-          serviceConfig.KillMode = "process";
-        }
-      ];
+        environment.systemPackages = [ quickshell ];
 
-      niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
+        systemd.user.services.quickshell = lib.mkMerge [
+          (self.lib.sessionService (lib.getExe quickshell))
+          {
+            # What the launcher starts stays in this unit's cgroup, and a deploy
+            # restarts a changed unit: stop only the shell, not the programs.
+            # It also keeps the "Log out" action running past the target's stop.
+            # ponytail: the programs share the shell's cgroup; start them in
+            # scopes of their own (systemd-run --user --scope) if that matters
+            serviceConfig.KillMode = "process";
+          }
+        ];
 
-      # the launcher runs the applications that want a terminal with
-      # `xdg-terminal-exec`; the terminal's role picks the terminal
-      xdg.terminal-exec.enable = true;
+        niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
+
+        # the launcher runs the applications that want a terminal with
+        # `xdg-terminal-exec`; the terminal's role picks the terminal
+        xdg.terminal-exec.enable = true;
+      };
     };
 }

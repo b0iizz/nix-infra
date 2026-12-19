@@ -1,95 +1,23 @@
-# The login screen: a second quickshell wrapper, run by greetd inside cage (a
+# The login screen: the shell's own tree (modules/wrappers/quickshell)
+# started at its second entry point, Greeter.qml, run by greetd inside cage (a
 # kiosk compositor, so the greeter is a plain fullscreen window; patched for
-# tap-to-click), themed like
-# the shell. It authenticates through greetd and then runs the session command.
+# tap-to-click). It authenticates through greetd and then runs the session
+# command. Besides what the shell has in ShellData (theme, `fingerprint`,
+# `wallpaper`), it reads:
 #
-#   settings.users    names to offer
-#   settings.session  argv greetd runs as the user once they are in
-#   settings.fingerprint  mention the reader in the hint (fprintd is on)
-#   settings.wallpaper    `{ saved, default }`: behind the form the chosen
-#                         user's current image, `<saved>/<user>`, or `default`
-#                         (modules/desktop/wallpaper/wallpaper.nix); null for none
-#
-# The aspect `greeter` fills these from the host: its normal users and
-# `niri-session` of the wrapped niri (`programs.niri.package`), so logging in
-# starts niri with its config, no session file involved.
+#   ShellData.users    names to offer: the host's normal users
+#   ShellData.session  argv greetd runs as the user once they are in:
+#                      `niri-session` of the wrapped niri
+#                      (`programs.niri.package`), so logging in starts niri
+#                      with its config, no session file involved
 #
 # cage takes no scale, so the role sets the scales of `niri.settings.outputs` through wlr-randr
 # before the greeter starts, for the same size as in the session.
 #
-# The screen is the lock screen's: AuthView and AuthForm are the same files
-# (modules/desktop/auth/), copied into this tree.
+# The screen is the lock screen's: Greeter.qml uses AuthView and AuthForm
+# (modules/desktop/auth/) from the same tree.
 { self, lib, ... }:
-let
-  w = self.lib.wrappers;
-  qml = self.lib.quickshell;
-
-  program = pkgs: [
-    (w.withPackage pkgs.quickshell)
-    {
-      passthru.settings = {
-        users = _: [ ];
-        session = _: [ ];
-        fingerprint = _: false;
-        wallpaper = _: null;
-      };
-    }
-    (
-      final:
-      let
-        s = final.passthru.settings;
-      in
-      {
-        passthru.files = {
-          "shell.qml" = _: ''
-            import Quickshell
-
-            ShellRoot {
-                Greeter {}
-            }
-          '';
-          "qmldir" =
-            _:
-            qml.qmldir
-              [
-                "Theme"
-                "GreeterData"
-              ]
-              [
-                "Theme"
-                "GreeterData"
-                "Greeter"
-                "AuthForm"
-                "AuthView"
-              ];
-          "Theme.qml" = _: qml.theme final.passthru.theme;
-          "GreeterData.qml" =
-            _:
-            qml.singleton (
-              lib.concatStringsSep "\n" [
-                (qml.property "var" "users" (builtins.toJSON s.users))
-                (qml.property "var" "session" (builtins.toJSON s.session))
-                (qml.property "bool" "fingerprint" (lib.boolToString s.fingerprint))
-                (qml.property "var" "wallpaper" (builtins.toJSON s.wallpaper))
-              ]
-            );
-          "Greeter.qml" = _: ./Greeter.qml;
-          "AuthForm.qml" = _: ../../desktop/auth/AuthForm.qml;
-          "AuthView.qml" = _: ../../desktop/auth/AuthView.qml;
-        };
-
-        passthru.wrapper.flags.__append = [ "--path ${final.passthru.config.dir}" ];
-      }
-    )
-  ];
-in
 {
-  perSystem =
-    { pkgs, ... }:
-    {
-      wrappers.quickshell-greeter = w.program (program pkgs);
-    };
-
   # Opt-in per host (`roles = [ "greeter" ]`), brings the `desktop` aspect.
   flake.modules.nixos.greeter =
     { config, pkgs, ... }:
@@ -99,14 +27,16 @@ in
         patches = (old.patches or [ ]) ++ [ ./cage-tap.patch ];
         buildInputs = old.buildInputs ++ [ pkgs.libinput ];
       });
-      greeter = self.packages.${pkgs.stdenv.hostPlatform.system}.quickshell-greeter.extend {
-        passthru.settings = {
-          users = _: lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
-          session = _: [ (lib.getExe' config.programs.niri.package "niri-session") ];
-          fingerprint = _: config.services.fprintd.enable;
-          wallpaper = _: { inherit (config.desktop.data.wallpaper) saved default; };
-        };
-      };
+      # nothing in `desktop.data` may be called users or session: the lists would merge
+      users = lib.attrNames (lib.filterAttrs (_: u: u.isNormalUser) config.users.users);
+      session = [ (lib.getExe' config.programs.niri.package "niri-session") ];
+      greeter = config.desktop.shell.wrap (
+        { config, ... }:
+        {
+          flags."--path" = lib.mkForce "${config.configDir}/Greeter.qml";
+          info = { inherit users session; };
+        }
+      );
       scaled = lib.filterAttrs (_: o: o ? scale) (config.niri.settings.outputs or { });
       # ponytail: set once at start, a screen plugged in at the login screen keeps cage's guess
       scale = pkgs.writeShellApplication {

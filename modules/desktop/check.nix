@@ -94,11 +94,7 @@
       ];
       unit = c: name: c.systemd.user.services.${name};
       execStart = c: name: (unit c name).serviceConfig.ExecStart;
-      quickshellPackage =
-        c:
-        lib.findFirst (
-          p: (p.configuration.infoModuleName or null) == "ShellData"
-        ) null c.environment.systemPackages;
+      quickshellPackage = c: c.desktop.shell;
       # what the host registered for the shell; the script below reads the tree
       quickshell = c: {
         barItems = c.desktop.bar.items;
@@ -612,12 +608,16 @@
             grep -q 'AuthForm {' $tree/PolkitAgent.qml
             grep -q 'fingerprint' $data
 
-            # the greeter gets the users and the compositor's start command
+            # the greeter is the shell's tree started at Greeter.qml, and gets
+            # the users and the compositor's start command
             greeter=${lib.last (lib.splitString " " withGreeter.services.greetd.settings.default_session.command)}
-            gtree=$(grep -o "path /nix/store/[^ ']*" $greeter | head -1 | cut -d' ' -f2)
-            grep -q '"joni"' $gtree/GreeterData.qml
-            grep -qF '["${lib.getExe' withGreeter.programs.niri.package "niri-session"}"]' $gtree/GreeterData.qml
-            grep -q '"saved":"/var/lib/wallpaper"' $gtree/GreeterData.qml
+            gtree=$(grep -o "'/nix/store/[^']*/Greeter.qml'" $greeter | tr -d "'" | xargs dirname)
+            gdata=$(dirname "$gtree")/qml-path-dirs/ShellData/ShellData.qml
+            grep -q '"joni"' $gdata
+            grep -qF '["${lib.getExe' withGreeter.programs.niri.package "niri-session"}"]' $gdata
+            grep -q '"saved":"/var/lib/wallpaper"' $gdata
+            grep -q 'property var fingerprint:' $gdata
+            test -e $gtree/AuthView.qml
             # niri-session starts niri.service, whose unit runs the wrapper and
             # reloads its config on a deploy; only the wrapper sets NIRI_CONFIG
             niri=${full.programs.niri.package}
@@ -636,9 +636,6 @@
             grep -A1 -F '"output" "eDP-1"' ${scaledGreeter.programs.niri.package.configuration.constructFiles.generatedConfig.outPath} \
               | grep -qF '"scale" 1.5'
 
-            # the lock screen and the login screen are the same files
-            cmp $tree/AuthView.qml $gtree/AuthView.qml
-            cmp $tree/AuthForm.qml $gtree/AuthForm.qml
             grep -q 'AuthView {' $gtree/Greeter.qml
             touch $out
           ''

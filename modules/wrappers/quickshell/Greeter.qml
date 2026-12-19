@@ -1,6 +1,6 @@
 // Login screen for greetd. It runs as an ordinary fullscreen window inside a
 // kiosk compositor (cage), asks greetd to authenticate the chosen user and
-// starts `GreeterData.session` once that worked. What it shows is the AuthView
+// starts `ShellData.session` once that worked. What it shows is the AuthView
 // of the lock screen.
 //
 // With a fingerprint reader greetd's PAM stack asks for the password first and
@@ -9,11 +9,12 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.Greetd
+import ShellData
 
 FloatingWindow {
     id: window
 
-    property string user: GreeterData.users[0] ?? ""
+    property string user: ShellData.users[0] ?? ""
     property string message: ""
     property bool isError: false
     property bool failed: false
@@ -52,7 +53,7 @@ FloatingWindow {
         }
 
         function onReadyToLaunch() {
-            Greetd.launch(GreeterData.session, ["XDG_SESSION_TYPE=wayland"]);
+            Greetd.launch(ShellData.session, ["XDG_SESSION_TYPE=wayland"]);
         }
     }
 
@@ -65,15 +66,15 @@ FloatingWindow {
 
     AuthView {
         anchors.fill: parent
-        wallpaper: GreeterData.wallpaper ? "file://" + GreeterData.wallpaper.saved + "/" + window.user : ""
-        fallback: GreeterData.wallpaper?.default ? "file://" + GreeterData.wallpaper.default : ""
-        users: GreeterData.users
+        wallpaper: ShellData.wallpaper ? "file://" + ShellData.wallpaper.saved + "/" + window.user : ""
+        fallback: ShellData.wallpaper?.default ? "file://" + ShellData.wallpaper.default : ""
+        users: ShellData.users
         user: window.user
         message: (window.failed ? "Login failed. " : "") + window.message
         isError: window.isError || window.failed
         echo: window.echo
         inputEnabled: window.inputEnabled
-        hint: GreeterData.fingerprint ? "Password, or press Enter and use the fingerprint reader" : ""
+        hint: ShellData.fingerprint ? "Password, or press Enter and use the fingerprint reader" : ""
         onSubmitted: text => {
             window.failed = false;
             Greetd.respond(text);
