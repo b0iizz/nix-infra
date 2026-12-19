@@ -5,7 +5,7 @@ import Quickshell
 import Quickshell.Bluetooth
 
 Text {
-    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property var adapter: Bluetooth.defaultAdapter // qmllint disable unresolved-type
     readonly property int connected: adapter ? adapter.devices.values.filter(d => d.connected).length : 0
 
     visible: adapter !== null
@@ -20,7 +20,7 @@ Text {
     Timer {
         id: openMenu
 
-        interval: Qt.styleHints.mouseDoubleClickInterval
+        interval: Qt.styleHints.mouseDoubleClickInterval // qmllint disable missing-property
         onTriggered: Quickshell.execDetached(["quickshell", "ipc", "call", "bluetoothmenu", "toggle"])
     }
 

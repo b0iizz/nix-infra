@@ -640,6 +640,29 @@
               | grep -qF '"scale" 1.5'
 
             grep -q 'AuthView {' $gtree/Greeter.qml
+
+            # qmllint over the full host's greeter tree: every file of the
+            # shell, and ShellData with every key, the greeter's too. Its
+            # qmldir is written as Quickshell writes it at run time.
+            greeter=${lib.last (lib.splitString " " full.services.greetd.settings.default_session.command)}
+            ftree=$(grep -o "'/nix/store/[^']*/Greeter.qml'" $greeter | tr -d "'" | xargs dirname)
+            cp -r $ftree lint
+            chmod -R u+w lint
+            for f in lint/[A-Z]*.qml; do
+              n=$(basename $f .qml)
+              if grep -q '^pragma Singleton' $f; then echo "singleton $n 1.0 $n.qml"; else echo "$n 1.0 $n.qml"; fi
+            done > lint/qmldir
+            # ponytail: `unqualified` off: ~80 delegates read their parent's ids;
+            # `pragma ComponentBehavior: Bound` and required properties would fix
+            # them, at the price of a hardware pass over every screen.
+            # `uncreatable-type`: Quickshell's typeinfo marks PanelWindow so.
+            # Theme.qml itself is left out: qmllint calls it "not declared as
+            # singleton in qmldir" even when it is; the files using it resolve it.
+            ${pkgs.qt6.qtdeclarative}/bin/qmllint --max-warnings 0 \
+              --unqualified disable --uncreatable-type disable \
+              -I ${pkgs.quickshell}/lib/qt-6/qml -I ${pkgs.qt6.qtdeclarative}/lib/qt-6/qml \
+              -I $(dirname $ftree)/qml-path-dirs -I lint $(ls lint/*.qml | grep -v '/Theme\.qml$')
+
             touch $out
           ''
         else

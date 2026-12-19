@@ -52,7 +52,12 @@ Scope {
         const fail = () => {
             throw new Error("not a formula");
         };
-        const eat = t => tokens[i] === t ? (i++, true) : false;
+        const eat = t => {
+            if (tokens[i] !== t)
+                return false;
+            i++;
+            return true;
+        };
         const expect = t => eat(t) || fail();
         const atom = () => {
             const t = tokens[i++];

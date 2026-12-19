@@ -21,7 +21,7 @@ Menu {
     Column {
         id: column
 
-        readonly property var adapter: Bluetooth.defaultAdapter
+        readonly property var adapter: Bluetooth.defaultAdapter // qmllint disable unresolved-type
         // devices without a name of their own are listed by address, which is noise
         readonly property var devices: adapter ? [...adapter.devices.values].filter(d => d.paired || d.connected || d.name !== d.address.replace(/:/g, "-")).sort((a, b) => b.connected - a.connected || b.paired - a.paired || a.name.localeCompare(b.name)) : []
         // the device being paired, what the pairing says and what it waits for

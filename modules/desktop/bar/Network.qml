@@ -10,7 +10,7 @@ Text {
     id: root
 
     property bool vpn: false
-    readonly property bool online: Networking.devices.values.some(d => d.connected)
+    readonly property bool online: Networking.devices.values.some(d => d.connected) // qmllint disable missing-property
 
     // a globe, green online and red offline, and a lock next to it with a VPN
     text: "" + (vpn ? " " : "")

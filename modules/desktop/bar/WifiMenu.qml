@@ -15,7 +15,7 @@ Menu {
     Column {
         id: column
 
-        readonly property var device: Networking.devices.values.find(d => d.type === DeviceType.Wifi)
+        readonly property var device: Networking.devices.values.find(d => d.type === DeviceType.Wifi) // qmllint disable missing-property
         readonly property var networks: device ? [...device.networks.values].sort((a, b) => b.connected - a.connected || b.signalStrength - a.signalStrength) : []
         // the network of the connecting view, if it is open
         property var attempt: null

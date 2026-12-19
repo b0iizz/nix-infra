@@ -5,7 +5,7 @@ import Quickshell
 import Quickshell.Networking
 
 Text {
-    readonly property var device: Networking.devices.values.find(d => d.type === DeviceType.Wifi)
+    readonly property var device: Networking.devices.values.find(d => d.type === DeviceType.Wifi) // qmllint disable missing-property
     readonly property var network: device?.networks.values.find(n => n.connected)
 
     readonly property real strength: network?.signalStrength ?? 0

@@ -20,7 +20,7 @@ Scope {
     }
 
     LazyLoader {
-        active: server.trackedNotifications.values.length > 0
+        active: server.trackedNotifications.values.length > 0 // qmllint disable missing-property
 
         PanelWindow {
             anchors {
@@ -28,8 +28,8 @@ Scope {
                 right: true
             }
             margins {
-                top: 40
-                right: 8
+                top: 40 // qmllint disable missing-property
+                right: 8 // qmllint disable missing-property
             }
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
