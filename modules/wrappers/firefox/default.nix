@@ -283,7 +283,8 @@ in
       # wrapper, not the plain package
       checks.browser-extensions =
         let
-          c =
+          eval =
+            modules:
             (inputs.nixpkgs.lib.nixosSystem {
               modules = [
                 {
@@ -296,19 +297,30 @@ in
                   system.stateVersion = "26.05";
                 }
               ]
-              ++ map (r: self.modules.nixos.${r}) [
-                "bitwarden"
-                "keepassxc"
-                "librewolf"
-                "firefox"
-                "niri"
-                "hyprland"
-                "sway"
-              ];
+              ++ modules;
             }).config;
-          wrapper = lib.findFirst (
-            p: (p.passthru.wrapperName or null) == "librewolf"
-          ) null c.environment.systemPackages;
+          c = eval (
+            map (r: self.modules.nixos.${r}) [
+              "bitwarden"
+              "keepassxc"
+              "librewolf"
+              "firefox"
+              "niri"
+              "hyprland"
+              "sway"
+            ]
+          );
+          librewolfOf =
+            c:
+            lib.findFirst (
+              p: (p.passthru.wrapperName or null) == "librewolf"
+            ) null c.environment.systemPackages;
+          wrapper = librewolfOf c;
+          # a role that brings a native host but no extension
+          hostOnly = librewolfOf (eval [
+            self.modules.nixos.librewolf
+            { browser.nativeMessagingHosts = [ pkgs.hello ]; }
+          ]);
           ids = lib.attrNames c.programs.firefox.policies.ExtensionSettings;
           failed = lib.runTests {
             testFirefox = {
@@ -325,6 +337,10 @@ in
             testNativeHost = {
               expr = map (h: h.pname) wrapper.passthru.settings.nativeMessagingHosts;
               expected = [ "keepassxc" ];
+            };
+            testNativeHostOnly = {
+              expr = map (h: h.pname) hostOnly.passthru.settings.nativeMessagingHosts;
+              expected = [ "hello" ];
             };
           };
         in
@@ -396,35 +412,38 @@ in
   # The wrapper with the host's `browser.*` applied.
   flake.lib.withBrowserExtensions =
     config: browser:
-    browser.extend (
-      final:
-      lib.optionalAttrs (config.browser.extensions != { }) {
-        # wrapFirefox merges `settings.policies` over its own policies with
-        # `//`, so this key replaces its ExtensionSettings: with declarative
-        # extensions (LibreWolf) the "block the rest" entry is repeated here.
-        passthru.settings.policies =
-          old:
-          old
-          // {
-            ExtensionSettings =
-              lib.optionalAttrs (final.passthru.settings.extensions != null) {
-                "*" = {
-                  blocked_install_message = "You can't have manual extension mixed with nix extensions";
-                  installation_mode = "blocked";
-                };
-              }
-              // lib.mapAttrs (_: slug: {
-                installation_mode = "force_installed";
-                install_url =
-                  if lib.hasPrefix "https://" slug then
-                    slug
-                  else
-                    "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
-              }) config.browser.extensions;
-          };
-        passthru.settings.nativeMessagingHosts = old: old ++ config.browser.nativeMessagingHosts;
-      }
-    );
+    browser.extend (final: {
+      passthru.settings =
+        lib.optionalAttrs (config.browser.extensions != { }) {
+          # wrapFirefox merges `settings.policies` over its own policies with
+          # `//`, so this key replaces its ExtensionSettings: with declarative
+          # extensions (LibreWolf) the "block the rest" entry is repeated here.
+          policies =
+            old:
+            old
+            // {
+              ExtensionSettings =
+                lib.optionalAttrs (final.passthru.settings.extensions != null) {
+                  "*" = {
+                    blocked_install_message = "You can't have manual extension mixed with nix extensions";
+                    installation_mode = "blocked";
+                  };
+                }
+                // lib.mapAttrs (_: slug: {
+                  installation_mode = "force_installed";
+                  install_url =
+                    if lib.hasPrefix "https://" slug then
+                      slug
+                    else
+                      "https://addons.mozilla.org/firefox/downloads/latest/${slug}/latest.xpi";
+                }) config.browser.extensions;
+            };
+        }
+        # a native host may come without an extension of its own
+        // {
+          nativeMessagingHosts = old: old ++ config.browser.nativeMessagingHosts;
+        };
+    });
 
   # Opt-in per host (`roles = [ "librewolf" ]`), not part of `base`.
   flake.modules.nixos.librewolf =
