@@ -571,6 +571,8 @@
             grep -q 'bin/wallpaper-set"' $data
             # plain files in one directory, as QML and qmllint need them
             test -z "$(find $tree -type l)"
+            # Quickshell writes the qmldir only where there is none; one of ours hides every unlisted file
+            test ! -e $tree/qmldir
             # ShellData is a module of its own: a file that reads it imports it
             missing=$(grep -L '^import ShellData$' $(grep -l 'ShellData\.' $tree/*.qml) || true)
             if [ -n "$missing" ]; then echo "read ShellData without importing it: $missing" >&2; exit 1; fi

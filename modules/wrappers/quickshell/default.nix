@@ -6,9 +6,11 @@
 #   info.<name>         a JSON value, read in QML as `ShellData.<name>` after
 #                       `import ShellData` (upstream's `info` module, renamed)
 #
-# The tree: Shell.qml (shell.qml), Bar.qml, Theme.qml, Launcher.qml and a
-# qmldir that only names the Theme singleton; QML finds the other files of
-# the tree beside it. ShellData holds:
+# The tree: Shell.qml (shell.qml), Bar.qml, Theme.qml, Launcher.qml and the
+# parts' files, and no qmldir: Quickshell writes one listing every file, with
+# the `pragma Singleton` ones as singletons, only for a directory without one
+# (its src/core/scan.cpp). It serves the files under its own URLs, so QML's
+# fallback to `<Type>.qml` beside the file does not apply. ShellData holds:
 #
 #   theme            the wrapper's theme (modules/wrappers/theme.nix), which
 #                    Theme.qml turns into `Theme.base0D`, `Theme.fontMonospace`, ...
@@ -87,10 +89,6 @@ in
             Bar = ./Bar.qml;
             Theme = ./Theme.qml;
             Launcher = ./Launcher.qml;
-          };
-          constructFiles.qmldir = {
-            relPath = "${config.binName}-config/qmldir";
-            content = "singleton Theme 1.0 Theme.qml\n";
           };
           info = {
             inherit (config) theme;
