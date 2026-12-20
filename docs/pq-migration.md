@@ -109,13 +109,15 @@ Done. What exists now:
 
 ## Phase 2: new keys (local, not pushed)
 
-1. `age-plugin-fido2-hmac -g -pq` on each token, answering y to a separate
-   identity: `secrets/master/fido2-pq-identity.hmac` + `fido2-pq.pub`, and the
-   same for the backup. The `.pub` holds the `(pq safe)` key.
-2. In the same commit, move the old pairs out (named one by one: `fido2*` would
-   take the new pairs too):
+1. Move the old pairs out:
    `git mv secrets/master/{fido2,fido2-backup}{-identity.hmac,.pub} secrets/master-old/`.
-   Otherwise every encryption fails on mixed recipients. From here on
+2. `age-plugin-fido2-hmac -g -pq` on each token, answering y to a separate
+   identity, under the old names: `secrets/master/fido2-identity.hmac` +
+   `fido2.pub`, `fido2-backup-identity.hmac` + `fido2-backup.pub`. The `.pub`
+   holds the `(pq safe)` key. The pair's name is the token's name, which names
+   the admin SSH keys (`user-ssh-<id>-<token>`, `modules/users.nix`): a new
+   name makes `agenix generate` delete the old keys as orphans and make new
+   ones. Commit both steps together; mixed pairs fail every encryption. From here on
    `checks.secrets-pq` fails until phase 3 is done: do not push.
    `nix flake check --no-build` does not build it and stays green, so before
    any push until phase 5 run `nix build .#checks.x86_64-linux.secrets-pq`.
@@ -133,7 +135,7 @@ Done. What exists now:
 2. Kept values, re-encrypted file by file, the plaintext on tmpfs, `-a` for the
    armored ones (`host-keys/`, `public-proxy/`):
    `rage -d -i secrets/master-old/fido2-identity.hmac F.age > F.plain`, then
-   `rage -e -r "$(cat secrets/master/fido2-pq.pub)" -r "$(cat secrets/master/fido2-pq-backup.pub)" -o F.new F.plain && mv F.new F.age && shred -u F.plain`.
+   `rage -e -R secrets/master/fido2.pub -R secrets/master/fido2-backup.pub -o F.new F.plain && mv F.new F.age && shred -u F.plain`.
 3. Set `wireguard.presharedKeys` to true (its default in
    `modules/wireguard.nix`). `git rm` every generated file not kept (with the
    `.pub` files of the WireGuard and sftp keys), then `agenix generate`
@@ -141,7 +143,7 @@ Done. What exists now:
 4. `git rm -r secrets/rekeyed/*`, then `agenix rekey -a`.
 5. Build every host's `system.build.toplevel` (new rekeyed paths), then
    `nix flake check`; `nix build .#checks.x86_64-linux.secrets-pq` passes.
-6. Note the new passwords: `rage -d -i secrets/master/fido2-pq-identity.hmac secrets/generated/user-plain-<host>-<id>.age`.
+6. Note the new passwords: `rage -d -i secrets/master/fido2-identity.hmac secrets/generated/user-plain-<host>-<id>.age`.
 
 ## Phase 4: deploy
 

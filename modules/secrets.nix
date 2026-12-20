@@ -24,6 +24,8 @@ withInputs
       # token by dropping in a second pair, then `agenix rekey -a`.
       # A post-quantum pair comes from `age-plugin-fido2-hmac -g -pq` (answer y
       # to a separate identity); its `.pub` is the `(pq safe)` age1pq1 key.
+      # `<name>` is the token's name, which also names the admin SSH keys
+      # (modules/users.nix): a new pair for the same token keeps the name.
       # age refuses to mix post-quantum and classic recipients, so all pairs
       # are one kind. Never publish a classic key of a pq credential (`-y`
       # without `-pq` prints one): it yields the pq key too.
