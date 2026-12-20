@@ -11,7 +11,7 @@ let
   hostsData = lib.mapAttrs (_name: host: {
     # Committed ssh host public key; deploys pin it when present.
     pub = cli.relPath (host.path + "/host.pub");
-    # The host's age key, which its secrets are rekeyed to once it exists.
+    # The host's age key, which its secrets are rekeyed to.
     agePub = cli.relPath (host.path + "/host-age.pub");
     targets = host.deploy.targetHosts;
     user = host.deploy.targetUser;

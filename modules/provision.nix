@@ -106,9 +106,8 @@ withInputs
               Usage: provision <command> [args]
 
               Installs NixOS on a machine with nixos-anywhere and disko. The
-              machine's host keys (ssh, and the age key once it has one; see
-              host-keys) are installed along with it, so secrets work from the
-              first boot.
+              machine's host keys (ssh and age, see host-keys) are installed
+              along with it, so secrets work from the first boot.
 
               Commands:
                 list                         Hosts and what they still lack
@@ -369,7 +368,7 @@ withInputs
                 if [ -f "$root$(field "$h" agePub)" ]; then
                   echo "age key: ok (installed with the system)"
                 else
-                  echo "age key: none, secrets are encrypted to the ssh key"
+                  problem "no age key; run: host-keys generate $h, then agenix rekey -a"
                 fi
                 if [ -f "$root$(field "$h" facter)" ]; then
                   echo "facter:  ok"
@@ -504,12 +503,12 @@ withInputs
                   fi
                   [ "$(field "$h" buildOnTarget)" != true ] || flags+=(--build-on remote)
                   [ -z "$luks_path" ] || flags+=(--disk-encryption-keys "$luks_path" "$tmp/luks.key")
-                  [ ! -e "$extra/etc/ssh/age_host_pq_key" ] || flags+=(--chown /etc/ssh/age_host_pq_key 0:0)
                   info "$h: committing to $dest"
-                  # The private host key goes over this connection, so it only
+                  # The private host keys go over this connection, so it only
                   # talks to the key pinned (and confirmed) above.
                   nixos-anywhere --flake "$root#$h" --extra-files "$extra" \
                     --chown /etc/ssh/ssh_host_ed25519_key 0:0 \
+                    --chown /etc/ssh/age_host_pq_key 0:0 \
                     "''${pinopts[@]}" \
                     "''${flags[@]}" "''${passthrough[@]}" "$dest"
                 else

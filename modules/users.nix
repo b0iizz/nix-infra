@@ -223,7 +223,7 @@ in
         userAccounts = accountsFor config.host-context;
         inherit (userAccounts) users root;
         hostName = config.networking.hostName;
-        canDecrypt = config.host-context.hostkey.publicKey != null;
+        canDecrypt = config.host-context.hostkey.agePublicKey != null;
 
         # per host, so one broken-into host does not give away the others'
         secretId = kind: user: "user-${kind}-${hostName}-${idOf user}";

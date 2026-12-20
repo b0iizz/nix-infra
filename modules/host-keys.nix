@@ -1,3 +1,9 @@
+# host-keys: the CLI for each host's two keys, sshd's ed25519 host key
+# (host.pub) and the post-quantum age key its secrets are rekeyed to
+# (host-age.pub), both stored encrypted to the master in secrets/host-keys.
+# It generates, rotates, installs, checks and exports them; `host-keys help`
+# has the commands. In the dev shell; `provision` uses `export`, and secrets.nix
+# says where NixOS expects the keys.
 {
   lib,
   config,
@@ -113,8 +119,9 @@ in
           recipients in secrets/master/*.pub next to its plaintext public key:
             ssh  sshd's host key (ed25519), host.pub
             age  a post-quantum age identity (age-keygen -pq), host-age.pub;
-                 agenix-rekey rekeys every host secret to it once it exists,
-                 to the ssh key before that
+                 agenix-rekey rekeys every host secret to it, and the host
+                 decrypts them with it from /etc/ssh/age_host_pq_key
+          Both are refused unless every master key is post-quantum.
 
           Commands:
             list                         Hosts, key state, deploy target
@@ -210,16 +217,13 @@ in
 
           # -- generate ----------------------------------------------------
 
-          # A post-quantum key encrypted to a classical master is only as
-          # safe as the master, so refuse that (docs/pq-migration.md).
-          master_is_pq() {
+          # A key encrypted to a classical master in this public repo is
+          # readable by a future quantum computer (checks.secrets-pq).
+          need_pq_master() {
             local f
             for f in "$master_dir"/*.pub; do
-              grep -q '^age1pq1' "$f" || return 1
+              grep -q '^age1pq1' "$f" || die "$f is not a post-quantum (age1pq1) key; refusing to encrypt a host key to it"
             done
-          }
-          need_pq_master() {
-            master_is_pq || die "a key in $master_dir is not post-quantum (age1pq1); refusing to encrypt a post-quantum host key to it"
           }
 
           # <host> <kind>
@@ -229,10 +233,10 @@ in
             pub=$(pub_path "$h" "$kind")
             load_master
             [ ''${#recipient_args[@]} -gt 0 ] || die "no master *.pub in $master_dir"
+            need_pq_master
 
             mk_tmp
             if [ "$kind" = age ]; then
-              need_pq_master
               age-keygen -pq -o "$tmp/key" 2>"$tmp/keygen.log" || { cat "$tmp/keygen.log" >&2; exit 1; }
               age-keygen -y "$tmp/key" >"$tmp/key.pub"
             else
@@ -262,10 +266,6 @@ in
               case $(key_state "$h" "$kind") in
                 half) die_half "$h" "$kind" ;;
                 none)
-                  if [ "$kind" = age ] && ! master_is_pq; then
-                    info "$h: no age key yet: the master is not post-quantum (docs/pq-migration.md)"
-                    continue
-                  fi
                   gen_one "$h" "$kind"
                   made=1
                   ;;
@@ -359,29 +359,27 @@ in
             git -C "$root" show "HEAD:''${rel#/}" >"$tmp/$1.committed.pub" 2>/dev/null
           }
 
-          # Installs every key <host> has (the ssh key, and the age key once
-          # there is one).
+          # Installs both keys of <host>.
           deploy_one() {
             local h=$1 force_local=$2 target=$3 restart=$4 kind key pub script pin="" sudo="" got
             local -A keys=() pubs=() scripts=()
             resolve_target "$h" "$force_local" "$target"
-            # touch the token before any ssh/sudo prompt
             for kind in "''${kinds[@]}"; do
               case $(key_state "$h" "$kind") in
                 half) die_half "$h" "$kind" ;;
-                none) continue ;;
+                none) die "$h: no $kind key (run: host-keys generate $h)" ;;
               esac
+            done
+            # touch the token before any ssh/sudo prompt
+            for kind in "''${kinds[@]}"; do
               pubs[$kind]=$(read_pub "$h" "$kind")
               keys[$kind]=$(decrypt "$h" "$kind")
             done
-            [ -n "''${keys[ssh]:-}" ] || die "$h: no ssh key (run: host-keys generate $h)"
             scripts[ssh]=$install_script
             if [ "$restart" = 1 ]; then scripts[ssh]="''${scripts[ssh]}; systemctl restart sshd.service"; fi
-            if [ -n "''${keys[age]:-}" ]; then
-              got=$(printf '%s\n' "''${keys[age]}" | age-keygen -y)
-              [ "$got" = "''${pubs[age]}" ] || die "$h: the age key does not match host-age.pub, aborting"
-              scripts[age]=$age_install_script
-            fi
+            got=$(printf '%s\n' "''${keys[age]}" | age-keygen -y)
+            [ "$got" = "''${pubs[age]}" ] || die "$h: the age key does not match host-age.pub, aborting"
+            scripts[age]=$age_install_script
 
             if [ "$mode" = local ]; then
               if [ "$(id -u)" -ne 0 ]; then sudo=sudo; fi
@@ -394,7 +392,6 @@ in
             fi
             # age first: restarting sshd could cut the shared connection
             for kind in age ssh; do
-              [ -n "''${keys[$kind]:-}" ] || continue
               key=''${keys[$kind]} pub=''${pubs[$kind]} script=''${scripts[$kind]}
               if [ "$mode" = local ]; then
                 info "$h: installing the $kind key locally"
@@ -420,15 +417,15 @@ in
             parse_target_opts "$@"
             set -- "''${rest[@]}"
             need_host "''${1:-}"
-            local h=$1 want got want_age="" got_age=""
+            local h=$1 want got want_age got_age
             want=$(read_pub "$h" | awk '{ print $2 }')
-            [ "$(key_state "$h" age)" != ok ] || want_age=$(read_pub "$h" age)
+            want_age=$(read_pub "$h" age)
             resolve_target "$h" "$force_local" "$target"
             # The age key's public half as deploy wrote it ("none" if missing).
             local read_age="cat $age_key_path.pub 2>/dev/null || echo none"
             if [ "$mode" = local ]; then
               got=$(awk '{ print $2 }' "$key_path.pub")
-              [ -z "$want_age" ] || got_age=$(sh -c "$read_age")
+              got_age=$(sh -c "$read_age")
             else
               mapfile -t sshopts < <(jq -r --arg h "$h" '.[$h].sshOpts[]' <<<"$data")
               mk_tmp
@@ -438,16 +435,14 @@ in
               # shellcheck disable=SC2029
               got=$(ssh "''${sshopts[@]}" "$dest" cat "$key_path.pub" | awk '{ print $2 }')
               # shellcheck disable=SC2029
-              [ -z "$want_age" ] || got_age=$(ssh "''${sshopts[@]}" "$dest" "$read_age")
+              got_age=$(ssh "''${sshopts[@]}" "$dest" "$read_age")
             fi
             if [ "$got" = "$want" ]; then
               info "$h: OK, machine has the registered ssh key"
             else
               die "$h: MISMATCH, machine has ssh key '$got', registry has '$want'"
             fi
-            if [ -z "$want_age" ]; then
-              info "$h: no age key registered"
-            elif [ "$got_age" = "$want_age" ]; then
+            if [ "$got_age" = "$want_age" ]; then
               info "$h: OK, machine has the registered age key"
             else
               die "$h: MISMATCH, machine's age key is not host-age.pub (run: host-keys deploy $h)"
@@ -458,27 +453,26 @@ in
             [ $# -eq 2 ] || die "export: expected <host> <dir>"
             need_host "$1"
             local h=$1 dir=$2/etc/ssh
-            local pub key age_pub="" age_key=""
-            [ "$(key_state "$h" age)" != half ] || die_half "$h" age
+            local pub key age_pub age_key kind
+            for kind in "''${kinds[@]}"; do
+              case $(key_state "$h" "$kind") in
+                half) die_half "$h" "$kind" ;;
+                none) die "$h: no $kind key (run: host-keys generate $h)" ;;
+              esac
+            done
             pub=$(read_pub "$h")
             key=$(decrypt "$h")
-            case $(key_state "$h" age) in
-              ok)
-                age_pub=$(read_pub "$h" age)
-                age_key=$(decrypt "$h" age)
-                ;;
-            esac
+            age_pub=$(read_pub "$h" age)
+            age_key=$(decrypt "$h" age)
             (
               umask 077
               mkdir -p "$dir"
               printf '%s\n' "$key" >"$dir/ssh_host_ed25519_key"
               printf '%s\n' "$pub" >"$dir/ssh_host_ed25519_key.pub"
-              if [ -n "$age_key" ]; then
-                printf '%s\n' "$age_key" >"$dir/age_host_pq_key"
-                printf '%s\n' "$age_pub" >"$dir/age_host_pq_key.pub"
-                chmod 400 "$dir/age_host_pq_key"
-                chmod 644 "$dir/age_host_pq_key.pub"
-              fi
+              printf '%s\n' "$age_key" >"$dir/age_host_pq_key"
+              printf '%s\n' "$age_pub" >"$dir/age_host_pq_key.pub"
+              chmod 400 "$dir/age_host_pq_key"
+              chmod 644 "$dir/age_host_pq_key.pub"
               chmod 755 "$2/etc" "$dir"
               chmod 644 "$dir/ssh_host_ed25519_key.pub"
             )
@@ -506,9 +500,6 @@ in
               ssh | age) kinds=("$only") ;;
               *) die "rotate: --only takes ssh or age" ;;
             esac
-            # Before the post-quantum master there is no age key to rotate:
-            # failing after the ssh key was replaced would leave it half done.
-            [ -n "$only" ] || master_is_pq || kinds=(ssh)
             parse_target_opts "''${args[@]}"
             set -- "''${rest[@]}"
             need_host "''${1:-}"

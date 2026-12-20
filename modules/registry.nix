@@ -106,7 +106,7 @@ let
           };
 
           # The host's post-quantum age identity (`age-keygen -pq`): what agenix
-          # decrypts with once it exists; the ssh key above is for sshd only.
+          # decrypts with; the ssh key above is for sshd only.
           agePublicKeyFile = mkOption {
             type = types.nullOr types.path;
             readOnly = true;
