@@ -120,6 +120,11 @@ in
           user other than root) is used; with --target only that one. A
           target user other than root uses sudo.
 
+          A remote switch or test reverts itself: it activates behind a
+          120-second timer on the target, which a new ssh login (one
+          more token touch) stops; without that login the previous system
+          comes back. A switch makes it the boot default only after the login.
+
           Host keys: if the host has a committed host.pub, ssh only accepts
           exactly that key (known_hosts is generated from it). Without one it
           falls back to accept-new; see `host-keys`.
@@ -277,7 +282,40 @@ in
             [ "$build_on_target" != true ] || flags+=(--build-host "$dest")
 
             info "$h: $action -> $dest"
-            nixos-rebuild "$action" "''${flags[@]}" "''${rest[@]}"
+            case $action in
+              switch | test) activate_guarded "$h" "$action" ;;
+              *) nixos-rebuild "$action" "''${flags[@]}" "''${rest[@]}" ;;
+            esac
+          }
+
+          # A remote switch or test activates behind a timer on the target that
+          # brings back the running system unless a new login stops it, so a
+          # change that cuts off ssh (firewall, network, sshd) undoes itself.
+          # The boot entry moves only after that login: a crash or reboot
+          # before it also lands on the old system. Uses deploy_one's locals.
+          revert_after=120
+          activate_guarded() {
+            local h=$1 action=$2 sudo="" cur new
+            [ "''${dest%@*}" = root ] || sudo="sudo -n"
+            cur=$(ssh "''${sshopts[@]}" "$dest" readlink -f /run/current-system) ||
+              die "$h: cannot read the running system"
+            # shellcheck disable=SC2029
+            ssh "''${sshopts[@]}" "$dest" "$sudo systemd-run --quiet --collect --unit=deploy-revert --on-active=$revert_after $cur/bin/switch-to-configuration test" ||
+              die "$h: cannot arm the revert (a pending one from an earlier run? systemctl stop deploy-revert.timer)"
+            nixos-rebuild test "''${flags[@]}" "''${rest[@]}" ||
+              die "$h: activation failed; $cur comes back within ''${revert_after}s"
+            # A new connection, not the shared one: that one outlives sshd restarts.
+            # shellcheck disable=SC2029
+            ssh -o ControlPath=none -o ConnectTimeout=10 "''${sshopts[@]}" "$dest" "$sudo systemctl stop deploy-revert.timer" </dev/null ||
+              die "$h: no new login after activating; $cur comes back within ''${revert_after}s"
+            info "$h: a new login works, revert cancelled"
+            [ "$action" = switch ] || return 0
+            # what `nixos-rebuild boot` does, without evaluating again
+            new=$(ssh "''${sshopts[@]}" "$dest" readlink -f /run/current-system) ||
+              die "$h: cannot read the new system"
+            # shellcheck disable=SC2029
+            ssh "''${sshopts[@]}" "$dest" "$sudo nix-env -p /nix/var/nix/profiles/system --set $new && $sudo $new/bin/switch-to-configuration boot" ||
+              die "$h: running $new, but it is not the boot default; rerun: deploy boot $h"
           }
 
           # Build, then diff against what the machine runs now. The diff runs on
@@ -404,6 +442,13 @@ in
                 true) ;;
                 *age_host_pq_key.pub*) printf '%s\n' "''${HOST_AGE:-}"; exit 0 ;;
                 "sudo -n true") echo "$dest sudo" >>"$PROBES"; echo "sudo: a password is required" >&2; exit 1 ;;
+                *systemd-run*deploy-revert*/fake/bin/switch-to-configuration\ test) echo arm >>"$PROBES"; exit 0 ;;
+                *"systemctl stop deploy-revert.timer")
+                  # a fresh login, not the shared connection; FRESH_FAILS: the new system cut ssh off
+                  case " $* " in *" ControlPath=none "*) ;; *) echo "confirm over the shared connection" >&2; exit 1 ;; esac
+                  [ -z "''${FRESH_FAILS:-}" ] || exit 255
+                  echo confirm >>"$PROBES"; exit 0 ;;
+                *"--set /fake && "*"/fake/bin/switch-to-configuration boot") echo boot >>"$PROBES"; exit 0 ;;
                 *) echo /fake; exit ;; # readlink -f /run/current-system: up to date
               esac
               echo "$dest" >>"$PROBES"
@@ -428,10 +473,16 @@ in
           [ "$(fails ${stubbed}/bin/deploy plan h --target later)" = root@later ]
           [ "$(fails ${stubbed}/bin/deploy plan h --target alice@good)" = "alice@good sudo" ]
 
-          # no age key registered: activates
-          [ "$(probes ${stubbed}/bin/deploy test h --target good)" = "root@good rebuild test " ]
+          # no age key registered: activates behind the revert timer, a new login stops it
+          [ "$(probes ${stubbed}/bin/deploy test h --target good)" = "root@good arm rebuild test confirm " ]
           echo age1pq1x >h-age.pub
-          [ "$(HOST_AGE=age1pq1x probes ${stubbed}/bin/deploy test h --target good)" = "root@good rebuild test " ]
+          [ "$(HOST_AGE=age1pq1x probes ${stubbed}/bin/deploy test h --target good)" = "root@good arm rebuild test confirm " ]
+          # a switch moves the boot entry only after the new login
+          [ "$(HOST_AGE=age1pq1x probes ${stubbed}/bin/deploy switch h --target good)" = "root@good arm rebuild test confirm boot " ]
+          # no new login: the timer stays, nothing becomes the boot default
+          [ "$(HOST_AGE=age1pq1x FRESH_FAILS=1 fails ${stubbed}/bin/deploy switch h --target good | tr '\n' ' ')" = "root@good arm rebuild test " ]
+          # boot is not guarded: it activates nothing
+          [ "$(HOST_AGE=age1pq1x probes ${stubbed}/bin/deploy boot h --target good)" = "root@good rebuild boot " ]
           # the machine has another age key, or none: stops before nixos-rebuild
           [ "$(HOST_AGE=age1pq1y fails ${stubbed}/bin/deploy test h --target good)" = root@good ]
           [ "$(fails ${stubbed}/bin/deploy test h --target good)" = root@good ]
