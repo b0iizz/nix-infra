@@ -1,8 +1,9 @@
 # Home server (ASUS PRIME N100I-D D4, Intel N100): NAS, web pages, Minecraft
-# servers, Jellyfin and the like. Running: copyparty (_copyparty.nix), a Fabric
+# servers, Jellyfin and the like. Running: copyparty (copyparty.nix), a Fabric
 # 26.3 Minecraft server with performance mods at mc.greb.es (role
-# `minecraft-server`, _minecraft.nix) and Jellyfin with Quick Sync (role
-# `jellyfin`, _jellyfin.nix). This file keeps the host's facts.
+# `minecraft-server`, minecraft.nix) and Jellyfin with Quick Sync (role
+# `jellyfin`, jellyfin.nix). This file keeps the host's facts; each of those
+# adds its own module to `registry.hosts.atlas.modules`.
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
 # brother: this machine carries the weight of everything else.
@@ -54,9 +55,6 @@
           gateway = [ "192.168.178.1" ];
         };
       }
-      (import ./_copyparty.nix { inherit config lib; })
-      ./_jellyfin.nix
-      ./_minecraft.nix
     ];
   };
 }
