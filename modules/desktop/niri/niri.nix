@@ -38,6 +38,7 @@
     }:
     let
       c = self.lib.theme.hash config.theme.colors;
+      g = config.theme.geometry;
       noArgs = _: { };
       locked = cmd: _: {
         props.allow-when-locked = true;
@@ -92,8 +93,56 @@
 
         cursor.hide-after-inactive-ms = 2500;
 
+        # the help pop-up at every login; Mod+Shift+# still shows it
+        hotkey-overlay.skip-at-startup = noArgs;
+
+        # all windows round, cut to their rounded shape
+        window-rules = [
+          {
+            geometry-corner-radius = g.radius;
+            clip-to-geometry = true;
+          }
+        ];
+
+        layer-rules = [
+          # the shell's floating bar (modules/desktop/shell/Bar.qml): a shadow
+          # that follows its rounded box
+          {
+            matches = [ { namespace = "^quickshell-bar$"; } ];
+            geometry-corner-radius = g.radius;
+            shadow.on = noArgs;
+          }
+          # the wallpaper stays behind the zoomed-out workspaces of the overview
+          {
+            matches = [ { namespace = "^awww-daemon$"; } ];
+            place-within-backdrop = true;
+          }
+        ];
+
+        overview.backdrop-color = c.base01;
+
         layout = {
-          gaps = 16;
+          gaps = g.gap;
+          shadow = {
+            on = noArgs;
+            softness = 30;
+            spread = 4;
+            offset = _: {
+              props = {
+                x = 0;
+                y = 6;
+              };
+            };
+            color = "#00000070";
+          };
+          insert-hint.color = c.base0D + "80";
+          tab-indicator = {
+            active-color = c.base0D;
+            inactive-color = c.base03;
+            corner-radius = g.radius / 2;
+            gap = 4;
+            width = 4;
+          };
           preset-column-widths = [
             { proportion = 0.33333; }
             { proportion = 0.5; }
@@ -103,7 +152,7 @@
           default-column-width.proportion = 0.5;
           focus-ring.off = noArgs;
           border = {
-            width = 4;
+            width = 2;
             active-color = c.base0D;
             inactive-color = c.base03;
             urgent-color = c.base08;

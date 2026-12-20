@@ -13,6 +13,9 @@
 #   theme.fonts      { monospace sansSerif serif emoji } -> family name
 #   theme.sizes      { applications desktop popups terminal } -> pt
 #   theme.opacity    { applications desktop popups terminal } -> 0..1
+#   theme.geometry   { radius gap } -> px: corners of windows and popups, and
+#                    the space between windows and around the bar (niri and
+#                    the shell read the same values, so they match)
 #
 # Opacity is for programs that draw their own background; terminal programs
 # leave it to their terminal.
@@ -80,6 +83,11 @@ in
       desktop = 0.9;
       popups = 0.9;
       terminal = 0.85;
+    };
+
+    geometry = options types.ints.unsigned {
+      radius = 12;
+      gap = 16;
     };
   };
 
