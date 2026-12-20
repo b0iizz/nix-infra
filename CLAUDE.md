@@ -42,12 +42,11 @@ Re-check before relying on it:
 ## Commands
 
 ```sh
-nix flake check --no-build      # evaluates everything, 1-2 min: after every change
-nix build .#checks.x86_64-linux.lib   # or host-keys, desktop-roles, treefmt, check-flake-file,
-                                      # deploy-targets, niri-config, neovim, neovim-keyboard, default-shell,
-                                      # public-tree, university, secrets-pq,
-                                      # impermanence-rollback (a VM, as is a full flake check)
-nix build .#vm-test-prometheus  # installs the host in QEMU with the real provision CLI; minutes, needs /dev/kvm
+nix flake check --no-build      # evaluates everything and runs every unit test, ~30 s: after every change
+nix flake check                 # also builds every check; no VM
+nix build .#checks.x86_64-linux.lib   # one check; see "Which checks" for the list
+nix build .#vm-install-prometheus  # installs the host in QEMU with the real provision CLI; minutes, needs /dev/kvm
+nix build .#vm-tests            # every VM test: vm-install-<host>, vm-impermanence, vm-jellyfin
 nix fmt                         # treefmt: nixfmt, prettier (also *.md), shfmt, taplo, ruff, qmlformat
 nix run .#write-flake           # regenerate flake.nix after adding an input
 nix develop                     # provision, deploy, host-keys, agenix, rage, with completions
@@ -56,7 +55,9 @@ nix flake check --no-build --override-input private path:$HOME/Projects/nix-priv
 nix flake update private        # after pushing nix-private; commit flake.lock
 ```
 
-Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-roles`, which also runs qmllint over the tree of a laptop test host with every role (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-test-prometheus`. `modules/lib`: `lib`. People, users or anything nix-private feeds: `public-tree` (fails when a name of `registry.users` or `registry.secretIds` is a word in this repo).
+Three kinds of test (`modules/lib/testing.nix`). Unit: `{ expr; expected; }` sets through `self.lib.unitCheck pkgs "<area>" tests`, which throws at eval, so `--no-build` runs them: `lib`, `desktop`, `firefox`, `git`, `public-facing`, `host-keys`. Build: a `runCommand` over built files, `checks.<area>[-<aspect>]`: `desktop-tree`, `firefox-policies`, `git-wrapper`, `alacritty`, `spotify-player`, `neovim`, `neovim-{backup,gitsigns,keyboard,which-key}`, `niri-config`, `deploy`, `university`, `public-tree`, `secrets-pq`, `default-shell`, `treefmt`, `check-flake-file`. VM: `pkgs.testers.runNixOSTest` as `packages.vm-<name>`, never in `checks`. A test host that is not one of the fleet: `self.lib.testHost`.
+
+Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-tree`, which also runs qmllint over the tree of a laptop test host with every role (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-install-prometheus`. Jellyfin: `vm-jellyfin`. `modules/lib`: `lib`. People, users or anything nix-private feeds: `public-tree` (fails when a name of `registry.users` or `registry.secretIds` is a word in this repo).
 
 ## Where things are
 
@@ -66,7 +67,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 - Users and admin keys: `modules/users.nix`, policy in `modules/flake-root.nix`, the accounts in nix-private. Secrets: `modules/secrets.nix`, ciphertext in `secrets/` (`master/`, `host-keys/` with each host's ssh and age key, `generated/`, `rekeyed/<host>/`); the public halves are `modules/hosts/<name>/host.pub` and `host-age.pub`.
 - Disks: `modules/disk-select.nix` picks them from `facter.json`; `modules/disko-layouts.nix` holds the layouts (roles `disko-root-*`, `disko-raid`, `disko-data`). Root wipe: `modules/lib/impermanence.nix`. What survives it: `persist.*` in `modules/persist.nix`.
 - Tools: `modules/provision.nix`, `modules/deploy.nix` and `modules/host-keys.nix`, on `modules/lib/cli.nix`. At run time they read `nix eval .#<tool>Data` from the checkout.
-- Desktop: the `desktop.*` contract in `modules/desktop/options.nix`, then one folder per feature under `modules/desktop/` with its module, QML and tests (`shell`, `niri`, `launcher`, `bar`, `power`, `auth`, `wallpaper`, `notifications`, `session`, `greeter`, `drives`). A feature's tests are `perSystem.desktopTests.test<Name> = h: { expr; expected; }`; the shared test hosts `h`, the cross-cutting tests and the tree script are in `modules/desktop/shell/check.nix` (`checks.desktop-roles`).
+- Desktop: the `desktop.*` contract in `modules/desktop/options.nix`, then one folder per feature under `modules/desktop/` with its module, QML and tests (`shell`, `niri`, `launcher`, `bar`, `power`, `auth`, `wallpaper`, `notifications`, `session`, `greeter`, `drives`). A feature's tests are `perSystem.desktopTests.test<Name> = h: { expr; expected; }`; the shared test hosts `h`, the cross-cutting tests and the tree script are in `modules/desktop/shell/check.nix` (`checks.desktop`, `checks.desktop-tree`).
 - Wrapped programs: `flake.wrappers.<name>` on nix-wrapper-modules' flake-parts module, read the header of `modules/wrappers/modules.nix` first; roles install them with `self.wrappers.<name>.install` and set `wrappers.<name>.*`. `.install` sets no `key`: import it in one aspect only, or in one with a key.
 
 ## Conventions
@@ -74,7 +75,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 - Every module starts with a header comment: what it is, how to use it, where it is imported. Change it with the code. Other comments say why, in short plain sentences.
 - A module that several roles import sets `key = "modules/<path>.nix"`, so its options are declared once.
 - What Nix owns (store paths, commands, settings) reaches QML only through `desktop.data`, read as `ShellData.<name>` after `import ShellData`, in the shell and the greeter alike. No store paths in QML.
-- Tests: `lib.runTests` sets checked in a `runCommand` (`checks.lib`, `checks.desktop-roles`); machines with `pkgs.testers.runNixOSTest`. Fixtures use made-up people (`alice`, `bob`, `carol`) and `example.org`, never the real ones; a test that needs a real account reads it from `config.registry.users`.
+- Tests: the three kinds under Commands. Fixtures use made-up people (`alice`, `bob`, `carol`) and `example.org`, never the real ones; a test that needs a real account reads it from `config.registry.users`.
 - A `ponytail:` comment marks an accepted shortcut and names its limit.
 - Commits: `<area>: <what>`, e.g. `quickshell: idle daemon and low battery warnings`, after `nix fmt`.
 
