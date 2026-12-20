@@ -28,8 +28,9 @@ Scope {
                 right: true
             }
             margins {
-                top: 40 // qmllint disable missing-property
-                right: 8 // qmllint disable missing-property
+                // below the floating bar, lined up with its right edge
+                top: Theme.gap * 2 + Theme.barHeight // qmllint disable missing-property
+                right: Theme.gap // qmllint disable missing-property
             }
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay

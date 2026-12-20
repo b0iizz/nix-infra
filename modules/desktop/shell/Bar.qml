@@ -1,10 +1,11 @@
-// One panel per screen. The items are the host's `desktop.bar.items`, in
+// One floating, rounded panel per screen. The items are the host's `desktop.bar.items`, in
 // ShellData.bar as { name, position } sorted by order, each created from
 // <name>.qml in this tree. They are created straight into the rows, not
 // through a Loader, so that a hidden item takes no room.
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Wayland
 import ShellData
 
 Scope {
@@ -27,6 +28,7 @@ Scope {
     Variants {
         model: Quickshell.screens
 
+        // floats one gap off the screen's edges, as windows do (theme.geometry)
         PanelWindow {
             required property var modelData
 
@@ -36,33 +38,48 @@ Scope {
                 left: true
                 right: true
             }
-            implicitHeight: 32
-            color: Qt.alpha(Theme.base00, Theme.opacityDesktop)
-
-            Items {
-                position: "left"
-                anchors {
-                    left: parent.left
-                    leftMargin: 8
-                    verticalCenter: parent.verticalCenter
-                }
-                spacing: 8
+            margins {
+                top: Theme.gap // qmllint disable missing-property
+                left: Theme.gap // qmllint disable missing-property
+                right: Theme.gap // qmllint disable missing-property
             }
+            // niri's layer rule gives this namespace its shadow (modules/desktop/niri)
+            WlrLayershell.namespace: "quickshell-bar"
+            implicitHeight: Theme.barHeight
+            color: "transparent"
 
-            Items {
-                position: "center"
-                anchors.centerIn: parent
-                spacing: 8
-            }
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: Qt.alpha(Theme.base00, Theme.opacityDesktop)
+                border.color: Theme.base02
+                border.width: 1
 
-            Items {
-                position: "right"
-                anchors {
-                    right: parent.right
-                    rightMargin: 8
-                    verticalCenter: parent.verticalCenter
+                Items {
+                    position: "left"
+                    anchors {
+                        left: parent.left
+                        leftMargin: Theme.pad
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 8
                 }
-                spacing: 14
+
+                Items {
+                    position: "center"
+                    anchors.centerIn: parent
+                    spacing: 8
+                }
+
+                Items {
+                    position: "right"
+                    anchors {
+                        right: parent.right
+                        rightMargin: Theme.pad
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 14
+                }
             }
         }
     }
