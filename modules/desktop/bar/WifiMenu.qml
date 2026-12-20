@@ -133,6 +133,7 @@ Menu {
 
         // the connecting view
         MenuRow {
+            clickable: false
             visible: !column.listing
             text: column.needsPassword ? "Password for " + (column.attempt?.name ?? "") + ":" : column.failure !== "" ? column.failure : "Connecting to " + (column.attempt?.name ?? "") + " ..."
             active: column.failure === ""
@@ -144,6 +145,7 @@ Menu {
             width: parent.width
             height: field.implicitHeight + 12
             visible: column.needsPassword
+            radius: Theme.radius / 2
             color: Theme.base01
 
             TextInput {

@@ -66,9 +66,8 @@
       };
 
       # the click menus; a widget that is not there leaves its menu out as
-      # well. Their frame is also the power menu's and the wallpaper picker's.
+      # well. Their frame, Menu.qml, is the shell's (modules/desktop/shell).
       desktop.components = {
-        Menu.qml = ./Menu.qml;
         MenuRow.qml = ./MenuRow.qml;
         # the scrolling of Brightness and Volume
         WheelArea.qml = ./WheelArea.qml;

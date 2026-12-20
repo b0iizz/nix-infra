@@ -17,11 +17,13 @@ Menu {
         }
 
         MenuRow {
+            clickable: false
             visible: list.drives.length === 0
             text: "No external drives"
         }
 
         MenuRow {
+            clickable: false
             visible: list.error !== ""
             text: list.error
             color: Theme.base08

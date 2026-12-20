@@ -1,5 +1,6 @@
 // The wrapper's theme (modules/wrappers/theme.nix, in ShellData.theme) as
-// typed properties: Theme.base0D, Theme.fontMonospace, Theme.sizePopups, ...
+// typed properties: Theme.base0D, Theme.fontMonospace, Theme.sizePopups,
+// Theme.radius, ...
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -41,4 +42,11 @@ Singleton {
     readonly property real opacityTerminal: t.opacity.terminal
 
     readonly property bool dark: t.polarity === "dark"
+
+    // niri reads the same two (theme.geometry), so popups and windows match
+    readonly property int radius: t.geometry.radius
+    readonly property int gap: t.geometry.gap
+    // the shell's own
+    readonly property int pad: 12
+    readonly property int barHeight: 32
 }

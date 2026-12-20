@@ -20,28 +20,48 @@ Menu {
             model: root.actions
 
             Text {
+                id: action
+
                 required property var modelData
 
                 property bool armed: false
 
                 width: parent.width
                 height: 32
+                leftPadding: 8
                 text: armed ? modelData.name + ": click again" : modelData.name
                 verticalAlignment: Text.AlignVCenter
                 color: armed ? Theme.base08 : Theme.base05
                 font.family: Theme.fontMonospace
                 font.pointSize: Theme.sizePopups
 
+                Rectangle {
+                    anchors.fill: parent
+                    z: -1
+                    radius: Theme.radius / 2
+                    color: Theme.base02
+                    opacity: mouse.containsMouse ? 1 : 0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 100
+                        }
+                    }
+                }
+
                 MouseArea {
+                    id: mouse
+
                     anchors.fill: parent
                     hoverEnabled: true
-                    onExited: parent.armed = false
+                    cursorShape: Qt.PointingHandCursor
+                    onExited: action.armed = false
                     onClicked: {
-                        if (parent.modelData.confirm && !parent.armed) {
-                            parent.armed = true;
+                        if (action.modelData.confirm && !action.armed) {
+                            action.armed = true;
                             return;
                         }
-                        Quickshell.execDetached(parent.modelData.exec);
+                        Quickshell.execDetached(action.modelData.exec);
                         root.shown = false;
                     }
                 }

@@ -138,6 +138,7 @@ Menu {
 
         // the view of the device being paired
         MenuRow {
+            clickable: false
             visible: column.pairing !== null
             text: column.message
             active: true
@@ -145,6 +146,7 @@ Menu {
 
         // the view of a device being connected
         MenuRow {
+            clickable: false
             visible: column.pairing === null && column.connecting !== undefined
             text: "Connecting to " + (column.connecting?.name ?? "") + " ..."
             active: true

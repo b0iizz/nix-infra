@@ -6,7 +6,7 @@
 #   info.<name>         a JSON value, read in QML as `ShellData.<name>` after
 #                       `import ShellData` (upstream's `info` module, renamed)
 #
-# The tree: Shell.qml (shell.qml), Bar.qml, Theme.qml, Launcher.qml and the
+# The tree: Shell.qml (shell.qml), Bar.qml, Theme.qml, Menu.qml, Launcher.qml and the
 # parts' files, and no qmldir: Quickshell writes one listing every file, with
 # the `pragma Singleton` ones as singletons, only for a directory without one
 # (its src/core/scan.cpp). It serves the files under its own URLs, so QML's
@@ -50,6 +50,8 @@ in
       components = lib.mapAttrs (_: text) {
         Bar = ./Bar.qml;
         Theme = ./Theme.qml;
+        # the frame of the launcher and every menu
+        Menu = ./Menu.qml;
         Launcher = ../launcher/Launcher.qml;
         # the greeter's entry point (modules/desktop/greeter)
         Greeter = ../greeter/Greeter.qml;
@@ -82,6 +84,7 @@ in
         || lib.elem n [
           "Bar"
           "Theme"
+          "Menu"
           "Launcher"
           "Greeter"
         ]

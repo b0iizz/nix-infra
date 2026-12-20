@@ -3,7 +3,6 @@
 // it in AuthView, polkit prompts put it in a dialog, so they all look alike.
 // It only displays state and reports input, the caller talks to PAM.
 import QtQuick
-import Quickshell
 
 Column {
     id: form
@@ -70,11 +69,14 @@ Column {
         }
         Keys.onEscapePressed: form.cancelled()
 
+        padding: 8
+
+        // a box, like the wifi password's, behind the text
         Rectangle {
-            anchors.top: parent.bottom
-            width: parent.width
-            height: 1
-            color: Theme.base03
+            anchors.fill: parent
+            z: -1
+            radius: Theme.radius / 2
+            color: Qt.alpha(Theme.base01, 0.8)
         }
     }
 

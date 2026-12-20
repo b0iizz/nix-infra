@@ -1,5 +1,6 @@
 // Launcher: `quickshell ipc call launcher toggle` opens it, typing filters,
-// Up/Down select, Enter runs, Escape or a click next to it closes.
+// Up/Down select, Enter runs, Escape or a click next to it closes. Its frame
+// is the menus' (Menu.qml, modules/desktop/shell).
 //
 // It offers every desktop entry on the system (XDG_DATA_DIRS), so programs
 // need not register anything, plus `desktop.launcher.entries` for what has no
@@ -11,17 +12,18 @@
 // Enter copies it.
 import QtQuick
 import Quickshell
-import Quickshell.Io
-import Quickshell.Wayland
 import ShellData
 
-Scope {
+Menu {
     id: root
 
     readonly property int maxRows: 10
-    property bool shown: false
+
     // sorted once and again only when the applications change, not per key
     readonly property var all: entries()
+
+    target: "launcher"
+    menuWidth: 480
 
     // Arithmetic: + - * / % ^ (or **), parentheses, pi, e and the functions
     // below, as a number, or undefined for anything else so that the search
@@ -137,120 +139,101 @@ Scope {
         return extra.concat(apps).sort((a, b) => a.name.localeCompare(b.name));
     }
 
-    IpcHandler {
-        target: "launcher"
+    Item {
+        id: list
 
-        function toggle(): void {
-            root.shown = !root.shown;
+        property int current: 0
+        // the entry that asked for a second Enter
+        property string armed: ""
+        readonly property var matches: {
+            const q = input.text.toLowerCase();
+            const found = root.all.filter(e => e.search.includes(q));
+            const value = root.calc(input.text);
+            const sum = value === undefined ? [] : [
+                {
+                    name: "= " + value,
+                    run: () => Quickshell.clipboardText = String(value)
+                }
+            ];
+            return sum.concat(found).slice(0, root.maxRows);
         }
-    }
 
-    LazyLoader {
-        active: root.shown
-
-        PanelWindow {
-            id: window
-
-            property int current: 0
-            // the entry that asked for a second Enter
-            property string armed: ""
-            readonly property var matches: {
-                const q = input.text.toLowerCase();
-                const found = root.all.filter(e => e.search.includes(q));
-                const value = root.calc(input.text);
-                const sum = value === undefined ? [] : [
-                    {
-                        name: "= " + value,
-                        run: () => Quickshell.clipboardText = String(value)
-                    }
-                ];
-                return sum.concat(found).slice(0, root.maxRows);
+        function run() {
+            if (matches.length === 0)
+                return;
+            const m = matches[Math.min(current, matches.length - 1)];
+            if (m.confirm && armed !== m.name) {
+                armed = m.name;
+                return;
             }
+            m.run();
+            root.shown = false;
+        }
 
-            function run() {
-                if (matches.length === 0)
-                    return;
-                const m = matches[Math.min(current, matches.length - 1)];
-                if (m.confirm && armed !== m.name) {
-                    armed = m.name;
-                    return;
-                }
-                m.run();
-                root.shown = false;
-            }
+        implicitHeight: column.implicitHeight
 
-            // the whole screen, so that a click next to the box closes it
-            anchors {
-                top: true
-                bottom: true
-                left: true
-                right: true
-            }
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-            color: "transparent"
+        Column {
+            id: column
 
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.AllButtons
-                onClicked: root.shown = false
-            }
+            width: parent.width
+            spacing: 4
 
+            // a box, so that it looks like something to type into
             Rectangle {
-                id: box
-
-                anchors.centerIn: parent
-                width: 480
-                height: content.implicitHeight + 2 * content.anchors.margins
-                color: Qt.alpha(Theme.base00, Theme.opacityPopups)
-
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.AllButtons
-                }
-            }
-
-            Column {
-                id: content
-
-                anchors.fill: box
-                anchors.margins: 8
-                spacing: 4
+                width: parent.width
+                height: input.implicitHeight + 16
+                radius: Theme.radius / 2
+                color: Theme.base01
 
                 TextInput {
                     id: input
 
-                    width: parent.width
+                    anchors.fill: parent
+                    anchors.margins: 8
                     focus: true
                     color: Theme.base05
                     font.family: Theme.fontMonospace
                     font.pointSize: Theme.sizePopups
                     onTextChanged: {
-                        window.current = 0;
-                        window.armed = "";
+                        list.current = 0;
+                        list.armed = "";
                     }
-                    Keys.onEscapePressed: root.shown = false
-                    Keys.onReturnPressed: window.run()
+                    Keys.onReturnPressed: list.run()
                     Keys.onDownPressed: {
-                        window.current = Math.min(window.current + 1, window.matches.length - 1);
-                        window.armed = "";
+                        list.current = Math.min(list.current + 1, list.matches.length - 1);
+                        list.armed = "";
                     }
                     Keys.onUpPressed: {
-                        window.current = Math.max(window.current - 1, 0);
-                        window.armed = "";
+                        list.current = Math.max(list.current - 1, 0);
+                        list.armed = "";
                     }
                 }
+            }
 
-                Repeater {
-                    model: window.matches
+            Repeater {
+                model: list.matches
+
+                Rectangle {
+                    id: row
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool selected: index === list.current
+
+                    width: column.width
+                    height: label.implicitHeight + 12
+                    radius: Theme.radius / 2
+                    color: selected ? Theme.base02 : "transparent"
 
                     Text {
-                        required property var modelData
-                        required property int index
+                        id: label
 
-                        text: index === window.current && modelData.name === window.armed ? modelData.name + ": Enter again" : modelData.name
-                        color: index === window.current ? Theme.base0D : Theme.base04
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 8
+                        width: parent.width - 16
+                        elide: Text.ElideRight
+                        text: row.selected && row.modelData.name === list.armed ? row.modelData.name + ": Enter again" : row.modelData.name
+                        color: row.selected ? Theme.base0D : Theme.base05
                         font.family: Theme.fontMonospace
                         font.pointSize: Theme.sizePopups
                     }

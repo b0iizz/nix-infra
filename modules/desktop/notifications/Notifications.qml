@@ -56,9 +56,35 @@ Scope {
 
                         width: column.width
                         height: content.implicitHeight + 16
+                        radius: Theme.radius
                         color: Qt.alpha(Theme.base00, Theme.opacityPopups)
-                        border.color: critical ? Theme.base08 : Theme.base03
+                        border.color: critical ? Theme.base08 : Theme.base02
                         border.width: 1
+                        opacity: 0
+                        transform: Translate {
+                            id: shift
+                        }
+
+                        // slides in from the right edge
+                        ParallelAnimation {
+                            running: true
+
+                            NumberAnimation {
+                                target: shift
+                                property: "x"
+                                from: popup.width
+                                to: 0
+                                duration: 180
+                                easing.type: Easing.OutCubic
+                            }
+                            NumberAnimation {
+                                target: popup
+                                property: "opacity"
+                                to: 1
+                                duration: 180
+                                easing.type: Easing.OutCubic
+                            }
+                        }
 
                         // expireTimeout is the sender's milliseconds (Quickshell 0.3.1
                         // documents seconds but passes D-Bus through), 0 means never,

@@ -50,6 +50,7 @@ Menu {
         }
 
         MenuRow {
+            clickable: false
             text: column.connections.length === 0 ? "No connection is up" : "Connections that are up"
             active: true
         }
@@ -60,6 +61,7 @@ Menu {
             MenuRow {
                 required property var modelData
 
+                clickable: false
                 text: modelData.title + "\n    " + modelData.addresses
             }
         }
