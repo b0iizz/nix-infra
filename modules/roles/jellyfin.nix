@@ -150,7 +150,7 @@ let
               options = {
                 passwordFile = mkOption {
                   type = types.str;
-                  example = "/run/agenix/jellyfin-joni";
+                  example = "/run/agenix/jellyfin-carol";
                   description = "File with the password, read at run time (not a store path).";
                 };
                 admin = mkOption {
@@ -416,8 +416,8 @@ in
         lib.genAttrs names (n: {
           passwordFile = "/etc/jf-pw/${n}";
           admin = n == "boss";
-          libraries = if n == "anni" then [ "Movies" ] else null;
-          policy = lib.optionalAttrs (n == "anni") { EnableLiveTvAccess = false; };
+          libraries = if n == "alice" then [ "Movies" ] else null;
+          policy = lib.optionalAttrs (n == "alice") { EnableLiveTvAccess = false; };
         });
 
       splash = pkgs.runCommand "splash.jpg" {
@@ -453,10 +453,10 @@ in
             environment.etc = lib.listToAttrs (
               map (n: lib.nameValuePair "jf-pw/${n}" { text = "pw-${n}\n"; }) [
                 "admin"
-                "anni"
+                "alice"
                 "boss"
-                "joni"
-                "anni2"
+                "carol"
+                "alice2"
                 "boss2"
                 "admin2"
               ]
@@ -482,9 +482,9 @@ in
             jellyfin = {
               admin.passwordFile = "/etc/jf-pw/admin";
               users = users [
-                "anni"
+                "alice"
                 "boss"
-                "joni"
+                "carol"
               ];
               libraries = {
                 Movies = {
@@ -522,21 +522,21 @@ in
             };
             systemd.tmpfiles.settings.media."/media/music".d = { };
 
-            specialisation.removeJoni.configuration.jellyfin.users = lib.mkForce (users [
-              "anni"
+            specialisation.removeCarol.configuration.jellyfin.users = lib.mkForce (users [
+              "alice"
               "boss"
             ]);
             specialisation.pruneAll.configuration.jellyfin = {
               users = lib.mkForce (
                 lib.recursiveUpdate
                   (users [
-                    "anni"
+                    "alice"
                     "boss"
                   ])
                   {
-                    anni.passwordFile = "/etc/jf-pw/anni2";
+                    alice.passwordFile = "/etc/jf-pw/alice2";
                     boss.passwordFile = "/etc/jf-pw/boss2";
-                    anni.libraries = [ "Movies" ];
+                    alice.libraries = [ "Movies" ];
                   }
               );
               pruneUsers = true;
@@ -557,10 +557,10 @@ in
 
           machine.wait_for_unit("jellyfin-setup.service", timeout=900)
           print(last_run())
-          assert names() == "admin anni boss joni ", names()
+          assert names() == "admin alice boss carol ", names()
 
           # the declared state is there
-          machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"anni\") | .Policy | (.IsAdministrator==false and .EnableAllFolders==false and (.EnabledFolders|length)==1)'")
+          machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"alice\") | .Policy | (.IsAdministrator==false and .EnableAllFolders==false and (.EnabledFolders|length)==1)'")
           machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '[.[].Name] | sort == [\"Movies\",\"Music\"]'")
           machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '.[] | select(.Name==\"Movies\") | .Locations == [\"/media/video\"]'")
           machine.succeed("jf-api GET /System/Configuration/network | jq -e '.KnownProxies == [\"10.0.0.1\"]'")
@@ -576,13 +576,13 @@ in
           machine.succeed("systemctl restart jellyfin")
           machine.wait_until_succeeds("jf-api GET /System/Configuration/encoding | jq -e '.EnableSegmentDeletion and .HardwareAccelerationType == \"qsv\"'", timeout=300)
           machine.succeed("jf-api GET /Library/VirtualFolders | jq -e '.[] | select(.Name==\"Movies\") | .LibraryOptions | (.EnableRealtimeMonitor and (.SaveSubtitlesWithMedia | not))'")
-          machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"anni\") | .Policy.EnableLiveTvAccess | not'")
+          machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"alice\") | .Policy.EnableLiveTvAccess | not'")
           machine.succeed("test \"$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8096/Branding/Splashscreen)\" = 200")
           # passwords work
-          machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"joni\",\"Pw\":\"pw-joni\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
+          machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"carol\",\"Pw\":\"pw-carol\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
 
           # the script's account is not on the login screen, the people are
-          machine.succeed("curl -sf http://127.0.0.1:8096/Users/Public | jq -e 'map(.Name) | (index(\"admin\") == null) and (index(\"anni\") != null)'")
+          machine.succeed("curl -sf http://127.0.0.1:8096/Users/Public | jq -e 'map(.Name) | (index(\"admin\") == null) and (index(\"alice\") != null)'")
           machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"admin\") | .Policy | (.IsAdministrator and .IsHidden)'")
 
           # a second run changes nothing
@@ -604,19 +604,19 @@ in
           # a user made by hand
           machine.succeed("jf-api POST /Users/New -H 'Content-Type: application/json' -d '{\"Name\":\"manual\",\"Password\":\"x\"}'")
 
-          # joni leaves the list: deleted, being managed; manual stays
-          machine.succeed("/run/booted-system/specialisation/removeJoni/bin/switch-to-configuration test")
+          # carol leaves the list: deleted, being managed; manual stays
+          machine.succeed("/run/booted-system/specialisation/removeCarol/bin/switch-to-configuration test")
           machine.wait_for_unit("jellyfin-setup.service")
           print(last_run())
-          assert names() == "admin anni boss manual ", names()
+          assert names() == "admin alice boss manual ", names()
 
-          # pruning on: manual goes, anni's password and libraries follow the file
+          # pruning on: manual goes, alice's password and libraries follow the file
           machine.succeed("/run/booted-system/specialisation/pruneAll/bin/switch-to-configuration test")
           machine.wait_for_unit("jellyfin-setup.service")
           print(last_run())
-          assert names() == "admin anni boss ", names()
-          machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"anni\",\"Pw\":\"pw-anni2\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
-          machine.fail("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"anni\",\"Pw\":\"pw-anni\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
+          assert names() == "admin alice boss ", names()
+          machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"alice\",\"Pw\":\"pw-alice2\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
+          machine.fail("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"alice\",\"Pw\":\"pw-alice\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
           # boss is an admin whose password changed: demoted for the change, an admin again
           machine.succeed("curl -sf -X POST -H 'Authorization: MediaBrowser Client=\"t\", Device=\"t\", DeviceId=\"t\", Version=\"1\"' -H 'Content-Type: application/json' -d '{\"Username\":\"boss\",\"Pw\":\"pw-boss2\"}' http://127.0.0.1:8096/Users/AuthenticateByName")
           machine.succeed("jf-api GET /Users | jq -e '.[] | select(.Name==\"boss\") | .Policy.IsAdministrator'")
@@ -633,7 +633,7 @@ in
           machine.wait_for_unit("jellyfin-setup.service")
           print(last_run())
           out = machine.succeed("JF_PW=pw-admin2 jf-api GET /Users | jq -r '.[].Name' | sort | tr '\\n' ' '")
-          assert out == "admin anni boss joni ", out
+          assert out == "admin alice boss carol ", out
           machine.fail("jf-api GET /Users")  # the old password is gone
         '';
       };

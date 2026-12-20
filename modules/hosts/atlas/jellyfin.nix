@@ -1,7 +1,8 @@
 # Jellyfin's setup, declared (modules/roles/jellyfin.nix). The script has
 # an account of its own, `admin`: hidden from the login screen, with a long
-# generated password nobody types. The people are the logins of copyparty;
-# `joni` may use the dashboard. Every other user, also one made in the
+# generated password nobody types. The people are copyparty's `family`
+# (set in nix-private); the admins of `registry.users` among them may use the
+# dashboard. Every other user, also one made in the
 # dashboard, is deleted when the setup runs (at boot, and on a deploy that
 # changes it or a password). The libraries are films in video/movies,
 # series in video/series, music in music and audiobooks in audiobooks, under /data/share. The
@@ -12,17 +13,18 @@
 #
 # Also the gateway entries, the open port and the memory limit. Added to
 # registry.hosts.atlas.modules.
+{ config, ... }:
+let
+  inherit (config) registry;
+in
 {
   registry.hosts.atlas.modules = [
     (
       { config, lib, ... }:
       let
-        people = [
-          "joni"
-          "anni"
-        ];
+        people = config.copyparty.groups.family;
         secrets = [ "admin" ] ++ people;
-        secretOf = name: "jellyfin-${config.host-context.hostName}-${name}";
+        secretOf = name: "jellyfin-${config.host-context.hostName}-${registry.secretIds.${name} or name}";
       in
       {
         # Jellyfin through the gateway phoebe, at fin.greb.es (the default
@@ -72,7 +74,7 @@
         jellyfin = {
           admin.passwordFile = config.age.secrets.${secretOf "admin"}.path;
           users = lib.genAttrs people (name: {
-            admin = name == "joni";
+            admin = registry.users.${name}.admin or false;
             passwordFile = config.age.secrets.${secretOf name}.path;
             # no Live TV; nothing is converted for download or shared by link
             policy = {

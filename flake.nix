@@ -60,6 +60,10 @@
     };
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
     preservation.url = "github:nix-community/preservation";
+    private = {
+      url = "git+ssh://git@github.com/b0iizz/nix-private.git";
+      flake = false;
+    };
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";

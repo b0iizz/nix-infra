@@ -34,7 +34,8 @@
 #
 # Each account's password (16 characters with symbols) is generated with
 # agenix-rekey (`agenix generate`, then `agenix rekey -a`); an existing one
-# is kept. Read it with `agenix edit` on `copyparty-<host>-<account>`.
+# is kept. Read it with `agenix edit` on `copyparty-<host>-<account>`, where a
+# person's account is their `registry.secretIds` id.
 #
 # The host also has to be in `publicProxy.origins`, and the flake needs a
 # zone and a gateway (see modules/public-proxy/module.nix). The address is
@@ -57,7 +58,7 @@ withInputs
     };
   }
   (
-    { inputs, self, ... }:
+    { inputs, self, ... }@top:
     {
       flake.modules.nixos.copyparty =
         {
@@ -71,7 +72,8 @@ withInputs
           cfg = config.copyparty;
           svc = config.services.copyparty;
           port = 3923;
-          secretOf = name: "copyparty-${config.host-context.hostName}-${name}";
+          secretOf =
+            name: "copyparty-${config.host-context.hostName}-${top.config.registry.secretIds.${name} or name}";
           # it ends up in the stylesheet
           hexColour = types.strMatching "#[0-9a-fA-F]{6}";
           sftpPort = 3922;

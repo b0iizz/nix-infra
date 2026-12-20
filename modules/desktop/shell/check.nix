@@ -49,7 +49,7 @@
               };
               boot.loader.grub.enable = false;
               system.stateVersion = "26.05";
-              users.users.joni.isNormalUser = true;
+              users.users.alice.isNormalUser = true;
             }
           ]
           ++ map (r: self.modules.nixos.${r}) roles;
@@ -351,7 +351,7 @@
             greeter=${lib.last (lib.splitString " " withGreeter.services.greetd.settings.default_session.command)}
             gtree=$(grep -o "'/nix/store/[^']*/Greeter.qml'" $greeter | tr -d "'" | xargs dirname)
             gdata=$(dirname "$gtree")/qml-path-dirs/ShellData/ShellData.qml
-            grep -q '"joni"' $gdata
+            grep -q '"alice"' $gdata
             grep -qF '["${lib.getExe' withGreeter.programs.niri.package "niri-session"}"]' $gdata
             grep -q '"saved":"/var/lib/wallpaper"' $gdata
             grep -q 'property var fingerprint:' $gdata

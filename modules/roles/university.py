@@ -1,11 +1,11 @@
-"""Logins at the University of Augsburg for the generators in uni-augsburg.nix.
+"""Logins at a university (eduroam, eduVPN) for the generators in university.nix.
 
-    uni-augsburg.py eduroam                  eap-config XML of a new geteduroam certificate
-    uni-augsburg.py eap p12|pass|ca SERVER   one part of that XML (read on stdin), written to stdout;
-                                             fails unless the XML names SERVER as RADIUS server
-    uni-augsburg.py vpn BASE ROUTES PROTO    an eduVPN config (PROTO openvpn|wireguard) that routes only
-                                             ROUTES (comma separated CIDRs); UNI_VPN_PROFILE picks a
-                                             profile id, else the first that offers PROTO
+    university.py eduroam URL              eap-config XML of a new certificate from geteduroam at URL
+    university.py eap p12|pass|ca SERVER   one part of that XML (read on stdin), written to stdout;
+                                           fails unless the XML names SERVER as RADIUS server
+    university.py vpn BASE ROUTES PROTO    an eduVPN config (PROTO openvpn|wireguard) that routes only
+                                           ROUTES (comma separated CIDRs); UNI_VPN_PROFILE picks a
+                                           profile id, else the first that offers PROTO
 
 The login is OAuth 2 with PKCE in the browser, answered on a port of 127.0.0.1.
 Both servers only accept the client ids of the official apps, so this uses
@@ -27,8 +27,6 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-
-GETEDUROAM = "https://geteduroam.rz.uni-augsburg.de/"
 
 
 def say(*a):
@@ -110,8 +108,8 @@ def oauth(auth_url, token_url, client_id, scope, path):
     return json.loads(reply)["access_token"]
 
 
-def eduroam():
-    ep = json.loads(fetch(GETEDUROAM, headers={"Accept": "application/json"}))[
+def eduroam(url):
+    ep = json.loads(fetch(url, headers={"Accept": "application/json"}))[
         "http://letswifi.app/api#v2"
     ]
     token = oauth(
@@ -225,7 +223,7 @@ def vpn(base, routes, proto):
     if not chosen:
         sys.exit(
             f"no profile{' ' + profile if profile else ''} offers {proto}; "
-            "set uni-augsburg.vpn.protocol to the other one or pick UNI_VPN_PROFILE"
+            "set university.vpn.protocol to the other one or pick UNI_VPN_PROFILE"
         )
     p = chosen[0]
     say(f"profile {p['profile_id']}: {proto}")
@@ -252,7 +250,7 @@ def vpn(base, routes, proto):
 if __name__ == "__main__":
     cmd, *args = sys.argv[1:]
     if cmd == "eduroam":
-        sys.stdout.write(eduroam())
+        sys.stdout.write(eduroam(*args))
     elif cmd == "eap":
         sys.stdout.buffer.write(eap(*args[:1], sys.stdin.read(), *args[1:]))
     elif cmd == "vpn":

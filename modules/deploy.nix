@@ -401,7 +401,7 @@ in
           [ "$(probes ${stubbed}/bin/deploy plan h)" = "root@down root@wrongkey root@noauth root@good " ]
           [ "$(probes ${stubbed}/bin/deploy plan h --target good)" = "root@good " ]
           [ "$(fails ${stubbed}/bin/deploy plan h --target later)" = root@later ]
-          [ "$(fails ${stubbed}/bin/deploy plan h --target joni@good)" = "joni@good sudo" ]
+          [ "$(fails ${stubbed}/bin/deploy plan h --target alice@good)" = "alice@good sudo" ]
           touch $out
         '';
     };

@@ -190,7 +190,7 @@
 
   # the copy of the current wallpaper: the user may write it, the login screen read it
   perSystem.desktopTests.testWallpaperCopy = h: {
-    expr = lib.elem "f /var/lib/wallpaper/joni 0644 joni users -" h.full.systemd.tmpfiles.rules;
+    expr = lib.elem "f /var/lib/wallpaper/alice 0644 alice users -" h.full.systemd.tmpfiles.rules;
     expected = true;
   };
 }

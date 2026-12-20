@@ -1,13 +1,15 @@
 # atlas's copyparty volumes mounted on prometheus as ~/nas/<name>, over
 # copyparty's SFTP through the hub tunnel (modules/hosts/phoebe), with a plain
-# key of joni's (copyparty cannot check FIDO2 keys):
+# key of `nas-sftp.user`'s (copyparty cannot check FIDO2 keys). That person is
+# a user on prometheus and an account of atlas's copyparty, both of the same
+# name, set in nix-private:
 #
-#   sftp -P 3922 -i ~/.ssh/id_ed25519_nas joni@10.10.0.55:/video
+#   sftp -P 3922 -i ~/.ssh/id_ed25519_nas <user>@10.10.0.55:/video
 #
 # Both ends are here: atlas listens on its hub address only and authorizes the
 # key; prometheus holds the key, made by `agenix generate` (it writes the
-# public half to secrets/generated/copyparty-sftp-joni.pub), and pins atlas's
-# SFTP host key (atlas-sftp-host.pub).
+# public half to secrets/generated/copyparty-sftp-<id>.pub, `<id>` from
+# `registry.secretIds`), and pins atlas's SFTP host key (atlas-sftp-host.pub).
 {
   config,
   lib,
@@ -17,16 +19,23 @@
 let
   hubNet = config.wireguard.resolved.hub;
   hub = lib.head hubNet.members.atlas.addresses;
+  account = config.nas-sftp.user;
+  keyName = "copyparty-sftp-${config.registry.secretIds.${account} or account}";
 in
 {
-  registry.hosts.atlas.modules = [
+  options.nas-sftp.user = lib.mkOption {
+    type = lib.types.str;
+    description = "The person whose NAS is mounted: a user on prometheus and a copyparty account on atlas.";
+  };
+
+  config.registry.hosts.atlas.modules = [
     {
       # start in a folder: only admin may list `/` over SFTP
       copyparty.sftp.addresses = hubNet.members.atlas.addresses;
       # a plain key per person
-      copyparty.sftp.keys.joni =
+      copyparty.sftp.keys.${account} =
         let
-          pub = config.registry.secretsDir + "/generated/copyparty-sftp-joni.pub";
+          pub = config.registry.secretsDir + "/generated/${keyName}.pub";
         in
         lib.optional (builtins.pathExists pub) (lib.fileContents pub);
       networking.firewall.interfaces.${hubNet.interface}.allowedTCPPorts = [
@@ -35,7 +44,7 @@ in
     }
   ];
 
-  registry.hosts.prometheus.modules = [
+  config.registry.hosts.prometheus.modules = [
     (
       {
         config,
@@ -44,7 +53,7 @@ in
         ...
       }:
       let
-        # every volume atlas's copyparty gives joni to read, and joni's
+        # every volume atlas's copyparty gives the account to read, and its
         # home there, as ~/nas/<name> (/video -> ~/nas/video)
         atlas = self.nixosConfigurations.atlas.config.copyparty;
         family = lib.optionals (atlas.groups ? family) atlas.groups.family;
@@ -53,24 +62,24 @@ in
           lib.hasInfix "r" perm.name
           && (
             perm.value == "*"
-            || lib.elem "joni" (lib.toList perm.value)
-            || (lib.elem "@family" (lib.toList perm.value) && lib.elem "joni" family)
+            || lib.elem account (lib.toList perm.value)
+            || (lib.elem "@family" (lib.toList perm.value) && lib.elem account family)
             || lib.elem "@acct" (lib.toList perm.value)
           );
         urls =
           lib.attrNames (
             lib.filterAttrs (url: v: url != "/" && lib.any reads (lib.attrsToList v.access)) atlas.volumes
           )
-          ++ lib.optional (atlas.homes != null) "/home/joni";
-        nameOf = url: if url == "/home/joni" then "home" else lib.removePrefix "/" url;
-        user = config.users.users.joni;
+          ++ lib.optional (atlas.homes != null) "/home/${account}";
+        nameOf = url: if url == "/home/${account}" then "home" else lib.removePrefix "/" url;
+        user = config.users.users.${account};
         dir = "${user.home}/nas";
         knownHosts = pkgs.writeText "atlas-sftp-known_hosts" "[${hub}]:3922 ${lib.fileContents ./atlas-sftp-host.pub}\n";
       in
       {
-        age.secrets.copyparty-sftp-joni = {
+        age.secrets.${keyName} = {
           path = "${user.home}/.ssh/id_ed25519_nas";
-          owner = "joni";
+          owner = account;
           mode = "0400";
           generator.script =
             {
@@ -95,7 +104,7 @@ in
           map (
             url:
             lib.nameValuePair "${dir}/${nameOf url}" {
-              device = "joni@${hub}:${url}";
+              device = "${account}@${hub}:${url}";
               fsType = "fuse.sshfs";
               options = [
                 "noauto"
@@ -107,7 +116,7 @@ in
                 "uid=${toString user.uid}"
                 "gid=${toString config.users.groups.${user.group}.gid}"
                 "port=3922"
-                "IdentityFile=${config.age.secrets.copyparty-sftp-joni.path}"
+                "IdentityFile=${config.age.secrets.${keyName}.path}"
                 "reconnect"
                 "ServerAliveInterval=15"
                 # atlas's SFTP host key, copied from it through the hub
@@ -120,7 +129,7 @@ in
           ) urls
         );
         environment.systemPackages = [ pkgs.sshfs ];
-        systemd.tmpfiles.rules = [ "d ${dir} 0755 joni ${user.group} -" ];
+        systemd.tmpfiles.rules = [ "d ${dir} 0755 ${account} ${user.group} -" ];
       }
     )
   ];

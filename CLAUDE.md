@@ -12,10 +12,13 @@ Maintainer notes. Block comments are stripped before Claude reads this file.
 
 A Nix flake for a small NixOS fleet: hosts, disk layouts, users, secrets, a Quickshell desktop, and three bash tools that install (`provision`), update (`deploy`) and key (`host-keys`) the machines. Load: one person running the tools by hand against a few machines; judge scale against that.
 
+Two repos: this one is public and holds the code; the private `nix-private` (`git@github.com:b0iizz/nix-private.git`, cloned to `~/Projects/nix-private`) holds the people and site data. It is the flake input `private` (`flake = false`), whose `default.nix` `modules/private.nix` imports as a flake-parts module: it only sets options this repo declares.
+
 ## Rules that protect machines and secrets
 
 - IMPORTANT: never run `provision commit`, `provision facter|new --target`, `disko`, `deploy switch|boot|test` or `host-keys deploy|rotate` against a real machine or disk without the user's explicit go for that run. `commit` wipes disks; `facter` and `new` with a target kexec a running machine into the installer; the others change live systems. `plan`, `list` and builds are fine.
 - No plaintext secret in the repo. Secrets go through agenix-rekey. Commands that need the FIDO2 token (`agenix rekey -a`, `agenix generate`, `agenix edit`, `host-keys show|export|deploy`, and any ssh to atlas or phoebe, `deploy plan` included) are the user's: suggest `! agenix rekey -a` instead of running them.
+- This repo is public. Names of people, personal details (full names, emails, accounts, home paths) and institution- or site-specific values (servers, shares, address blocks) go to nix-private as settings of options declared here, never into this repo's code, comments, commit messages, test fixtures or file names. A secret named after a person uses their random id: `config.registry.secretIds.${name} or name`; a new person gets an id there first (`tr -dc a-z0-9 </dev/urandom | head -c 8`). nix-private is private, not secret: it lands in the world-readable store, so plaintext secrets do not go there either.
 - Once a host is installed from this repo, changing its `disko-layouts.*` (layout, swap, LUKS) means reinstalling it. Say so before changing them.
 - `flake.nix` is generated: declare an input with `withInputs` in the module that needs it, then run `nix run .#write-flake`.
 
@@ -28,6 +31,7 @@ Re-check before relying on it:
   - `atlas` (home server, 192.168.178.10, no LUKS): copyparty on a RAID 1 at `/data`, published as nas.grebes.net through phoebe.
   - `phoebe` (IONOS VPS, 87.106.233.164, the only public address): TLS and reverse proxy for atlas (`modules/public-proxy/`, `edge` tunnel), Cloudflare DNS, the `public-facing` role.
 - WireGuard `hub` network (`modules/wireguard.nix`, defined in `modules/hosts/phoebe`): phoebe is the hub at wg.greb.es, atlas and prometheus are spokes. `deploy` and `host-keys` try atlas and phoebe at their LAN or public address first, then at their hub address (`deploy.targetHosts`, the first that takes a login with the host key wins); `--target` tries only that one. Provisioning uses the LAN and public addresses.
+- The accounts (`registry.users`), copyparty's family (also Jellyfin's users), `nas-sftp.user`, git identity and the `university` values come from nix-private. Every evaluation fetches it over ssh (cached once locked; a fresh fetch may want a token touch).
 - Admin access: one FIDO2 key (`ed25519-sk`) per admin and token of `secrets/master`, made by `agenix generate` (`modules/users.nix`), authorized for root and the admin on every host. agenix installs the key handles on the admin's `keyHosts` (prometheus) as `~/.ssh/id_ed25519_sk_<token>`. Each login needs a touch; the CLIs share one ssh connection per host and run (`ssh_setup` in `modules/lib/cli.nix`).
 - It is graphical: niri session (greeter default), quickshell, greeter in cage. The QML runs on hardware now; read the running shell's log with `quickshell log --pid $(pgrep -f 'quickshell --path')`, or `journalctl --user -u quickshell` (it runs as a user unit).
 - `nix.settings.trusted-users` stays at its default (root only): a trusted user is root through the Nix daemon, which made the sudo password worthless. Nothing in the tools needs it; root on a target is always trusted.
@@ -40,20 +44,25 @@ Re-check before relying on it:
 nix flake check --no-build      # evaluates everything, 1-2 min: after every change
 nix build .#checks.x86_64-linux.lib   # or host-keys, desktop-roles, treefmt, check-flake-file,
                                       # deploy-targets, niri-config, neovim, neovim-keyboard, default-shell,
+                                      # public-tree, university,
                                       # impermanence-rollback (a VM, as is a full flake check)
 nix build .#vm-test-prometheus  # installs the host in QEMU with the real provision CLI; minutes, needs /dev/kvm
 nix fmt                         # treefmt: nixfmt, prettier (also *.md), shfmt, taplo, ruff, qmlformat
 nix run .#write-flake           # regenerate flake.nix after adding an input
 nix develop                     # provision, deploy, host-keys, agenix, rage, with completions
+# a change in ~/Projects/nix-private, before pushing it:
+nix flake check --no-build --override-input private path:$HOME/Projects/nix-private
+nix flake update private        # after pushing nix-private; commit flake.lock
 ```
 
-Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-roles`, which also runs qmllint over the tree of a laptop test host with every role (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-test-prometheus`. `modules/lib`: `lib`.
+Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desktop or QML: `desktop-roles`, which also runs qmllint over the tree of a laptop test host with every role (types, imports, `ShellData` keys; nothing runs the QML). A typeinfo gap of Quickshell's gets `// qmllint disable <category>` at the end of its line. Disks, boot, LUKS, impermanence or `provision`: `vm-test-prometheus`. `modules/lib`: `lib`. People, users or anything nix-private feeds: `public-tree` (fails when a name of `registry.users` or `registry.secretIds` is a word in this repo).
 
 ## Where things are
 
 - Host: `modules/hosts/<name>/default.nix` sets `registry.hosts.<name>` (`roles`, `modules`, `deploy.*`, `provision.*`) next to its `host.pub` and `facter.json`. Options: `modules/registry.nix`. `provision new` writes a new one.
 - Role: any `flake.modules.nixos.<name>`, listed by name in a host's `roles` and resolved in `modules/nixos-configurations.nix`. Host data reaches NixOS modules as `config.host-context`; what a feature derives from it per host is a read-only NixOS option of that feature (`wireguard.interfaces`, `publicProxy.host`), never a module argument.
-- Users and admin keys: `modules/users.nix`, policy in `modules/flake-root.nix`. Secrets: `modules/secrets.nix`, ciphertext in `secrets/` (`master/`, `host-keys/`, `generated/`, `rekeyed/<host>/`).
+- Private data: `modules/private.nix` (the input, `registry.secretIds`, `checks.public-tree`); in nix-private, `people.nix` (users, ids, family, personal settings) and `university.nix` (values of the `university` role, `modules/roles/university.nix`).
+- Users and admin keys: `modules/users.nix`, policy in `modules/flake-root.nix`, the accounts in nix-private. Secrets: `modules/secrets.nix`, ciphertext in `secrets/` (`master/`, `host-keys/`, `generated/`, `rekeyed/<host>/`).
 - Disks: `modules/disk-select.nix` picks them from `facter.json`; `modules/disko-layouts.nix` holds the layouts (roles `disko-root-*`, `disko-raid`, `disko-data`). Root wipe: `modules/lib/impermanence.nix`. What survives it: `persist.*` in `modules/persist.nix`.
 - Tools: `modules/provision.nix`, `modules/deploy.nix` and `modules/host-keys.nix`, on `modules/lib/cli.nix`. At run time they read `nix eval .#<tool>Data` from the checkout.
 - Desktop: the `desktop.*` contract in `modules/desktop/options.nix`, then one folder per feature under `modules/desktop/` with its module, QML and tests (`shell`, `niri`, `launcher`, `bar`, `power`, `auth`, `wallpaper`, `notifications`, `session`, `greeter`, `drives`). A feature's tests are `perSystem.desktopTests.test<Name> = h: { expr; expected; }`; the shared test hosts `h`, the cross-cutting tests and the tree script are in `modules/desktop/shell/check.nix` (`checks.desktop-roles`).
@@ -64,7 +73,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 - Every module starts with a header comment: what it is, how to use it, where it is imported. Change it with the code. Other comments say why, in short plain sentences.
 - A module that several roles import sets `key = "modules/<path>.nix"`, so its options are declared once.
 - What Nix owns (store paths, commands, settings) reaches QML only through `desktop.data`, read as `ShellData.<name>` after `import ShellData`, in the shell and the greeter alike. No store paths in QML.
-- Tests: `lib.runTests` sets checked in a `runCommand` (`checks.lib`, `checks.desktop-roles`); machines with `pkgs.testers.runNixOSTest`.
+- Tests: `lib.runTests` sets checked in a `runCommand` (`checks.lib`, `checks.desktop-roles`); machines with `pkgs.testers.runNixOSTest`. Fixtures use made-up people (`alice`, `bob`, `carol`) and `example.org`, never the real ones; a test that needs a real account reads it from `config.registry.users`.
 - A `ponytail:` comment marks an accepted shortcut and names its limit.
 - Commits: `<area>: <what>`, e.g. `quickshell: idle daemon and low battery warnings`, after `nix fmt`.
 
@@ -82,6 +91,9 @@ Audits and reviews: use the `ponytail-audit` and `ponytail-review` skills. Witho
 
 ## Pitfalls
 
+- A change in nix-private is invisible here until it is committed and pushed and `nix flake update private` ran (or use `--override-input` as above). One task touching both: commit nix-private first, then this repo with the lock.
+- Renaming a secret keeps its ciphertext: `git mv` the generated (or manual) file and every `secrets/rekeyed/<host>/<hash>-<name>.age` keeping `<hash>`, which is `sha256(host key + ciphertext)` and does not depend on the name. No `agenix rekey` needed.
+- After files under `secrets/rekeyed/` change, `nix flake check --no-build` fails with `path '…-<host>' is not valid`: `--no-build` does not create the new rekeyed store path. Build the hosts' `system.build.toplevel` first; it is not a bug.
 - A new file Nix "cannot find": flakes see only git-tracked files. `git add` it first; the tools do that for the files they write.
 - What starts with the session is a systemd user unit made with `self.lib.sessionService` (`modules/desktop/options.nix`): bound to `graphical-session.target`, with the session's PATH. Add a new one to `sessionUnits` in `modules/desktop/shell/check.nix`, which tests the binding and runs `test -x` on the first word of its `ExecStart`. A deploy restarts changed user units: set `restartIfChanged = false` where that loses work (keepassxc).
 - The same check fails when QML reads a `ShellData.<name>.<key>` that no module sets. A file that reads `ShellData` without `import ShellData` fails it too.

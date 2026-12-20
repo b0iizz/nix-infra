@@ -4,7 +4,9 @@
 # Prometheus stole fire from the gods and gave it to people; this laptop was
 # the first machine to give its owner NixOS.
 #
-# atlas's NAS mounted under ~/nas is modules/nas-sftp.
+# atlas's NAS mounted under ~/nas is modules/nas-sftp. The person's own
+# settings (account, git identity, university) are in nix-private
+# (modules/private.nix).
 { withInputs, ... }:
 withInputs
   {
@@ -38,7 +40,6 @@ withInputs
           "gaming"
           "bitwarden"
           "zotero"
-          "uni-augsburg-share"
         ];
 
         modules = [
@@ -77,8 +78,6 @@ withInputs
               # --local`); the recovery keys it prints are the way in without it
               disko-layouts.luks.fido2 = true;
 
-              uni-augsburg.share.user = "joni";
-
               hardware.fw-fanctrl.enable = true;
               services.hardware.bolt.enable = true;
               # the authorised Thunderbolt devices
@@ -86,18 +85,13 @@ withInputs
               # PlatformIO toolchains and platforms (large downloads)
               persist.home.directories = [ ".platformio" ];
               # Seeed XIAO nRF54LM20A: its onboard CMSIS-DAP probe (flashing)
-              # and serial port go to dialout, which joni is in. PlatformIO's
+              # and serial port go to dialout, which the accounts are in. PlatformIO's
               # own udev rules only know other Seeed boards. Not TAG+="uaccess":
               # extraRules land in 99-local.rules, after 73-seat-late applies it.
               # ModemManager would probe the serial port and garble the first lines.
               services.udev.extraRules = ''
                 ATTRS{idVendor}=="2886", ATTRS{idProduct}=="0068", GROUP="dialout", MODE="0660", ENV{ID_MM_DEVICE_IGNORE}="1"
               '';
-
-              programs.git.config.user = {
-                name = "Jonathan Grebe";
-                email = "joni.grebe@gmail.com";
-              };
 
               environment.systemPackages = [ pkgs.wget ];
             }
@@ -129,8 +123,5 @@ withInputs
           )
         ];
       };
-
-      # the key to the other hosts lives on the machine it is used from
-      registry.users.joni.keyHosts = [ "prometheus" ];
     }
   )

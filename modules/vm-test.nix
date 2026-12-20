@@ -67,6 +67,8 @@ in
             tc = target.config.system.build;
             persistDir = target.config.disko-layouts.impermanence.persistDir;
             luks = target.config.disko-layouts.luks;
+            # a person's home; the people are in nix-private
+            home = target.config.users.users.${lib.head (lib.attrNames config.registry.users)}.home;
             passphrase = "test";
             # lines of the test script for a host with LUKS (the type check
             # refuses an `if` on a constant)
@@ -207,22 +209,22 @@ in
                     resume != ""
                   ) ''target.succeed("grep -q 'resume=${resume}' /proc/cmdline")''}
                   target.succeed("test -s /etc/machine-id")
-                  target.succeed("test -d /home/joni/Projects")
-                  target.succeed("echo kept > /home/joni/Projects/kept; echo gone > /home/joni/gone; echo gone > /root/gone")
-                  target.succeed("cat /etc/machine-id > /home/joni/Projects/machine-id")
+                  target.succeed("test -d ${home}/Projects")
+                  target.succeed("echo kept > ${home}/Projects/kept; echo gone > ${home}/gone; echo gone > /root/gone")
+                  target.succeed("cat /etc/machine-id > ${home}/Projects/machine-id")
 
               target.shutdown()
               boot()
 
               with subtest("a reboot wipes the root and keeps the declared state"):
-                  target.succeed("test \"$(cat /home/joni/Projects/kept)\" = kept")
-                  target.fail("test -e /home/joni/gone")
+                  target.succeed("test \"$(cat ${home}/Projects/kept)\" = kept")
+                  target.fail("test -e ${home}/gone")
                   target.fail("test -e /root/gone")
-                  target.succeed("test \"$(cat /etc/machine-id)\" = \"$(cat /home/joni/Projects/machine-id)\"")
+                  target.succeed("test \"$(cat /etc/machine-id)\" = \"$(cat ${home}/Projects/machine-id)\"")
                   target.succeed("mkdir /top && mount -o subvolid=5 ${
                     if luks.enable then "/dev/mapper/system-root" else "/dev/disk/by-partlabel/disk-root-root"
                   } /top")
-                  target.succeed("test \"$(cat /top/old_roots/*/home/joni/gone)\" = gone")
+                  target.succeed("test \"$(cat /top/old_roots/*${home}/gone)\" = gone")
             '';
           }
         )

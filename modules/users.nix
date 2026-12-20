@@ -30,7 +30,11 @@ let
     (map (lib.removeSuffix "-identity.hmac"))
   ];
 
-  adminSecretId = user: token: "user-ssh-${user}-${token}";
+  # secret names are public: a person's random id stands in for the name
+  # (modules/private.nix); root keeps its name
+  idOf = user: rcfg.secretIds.${user} or user;
+
+  adminSecretId = user: token: "user-ssh-${idOf user}-${token}";
 
   # The admin keys' generator (below) writes the public key next to the
   # generated secret as `<secret>.pub`.
@@ -60,7 +64,7 @@ let
       plaintext). The plaintext is kept as an intermediary secret
       that never reaches a host, only its yescrypt hash is deployed and
       used as `hashedPasswordFile`. Read the plaintext with
-      `agenix edit` on `user-plain-<host>-<user>`.
+      `agenix edit` on `user-plain-<host>-<id>` (`<id>` is the user's `registry.secretIds` entry, else the name).
 
       `locked`: no password at all, the account can only be used through
       SSH keys (or `su`/`sudo` from another account).
@@ -97,7 +101,7 @@ let
             Administrator: member of `wheel`. `agenix generate` makes the
             user a FIDO2 SSH key (`ed25519-sk`) on every token of secrets/master; each
             login needs that token and a touch. The public keys
-            `secrets/generated/user-ssh-<user>-<token>.pub` are authorized
+            `secrets/generated/user-ssh-<id>-<token>.pub` are authorized
             for the user and for root (`registry.rootKeys`) on top of
             `sshKeys`. Commit the `.pub` files. The key handles (useless
             without their token) are only installed on the hosts in
@@ -222,7 +226,7 @@ in
         canDecrypt = config.host-context.hostkey.publicKey != null;
 
         # per host, so one broken-into host does not give away the others'
-        secretId = kind: user: "user-${kind}-${hostName}-${user}";
+        secretId = kind: user: "user-${kind}-${hostName}-${idOf user}";
 
         generated = lib.optionalAttrs canDecrypt (
           filterAttrs (_: u: u.password == "generated") (users // { inherit root; })

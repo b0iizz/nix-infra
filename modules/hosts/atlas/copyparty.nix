@@ -11,15 +11,11 @@
       # `video`, `music`, `audiobooks` and `images` are the family's (guests
       # see nothing), `upload` is read and written by every account,
       # `guest` included, and by nobody who is not logged in
+      # the family's accounts and the group are set in nix-private
+      # (modules/private.nix)
       copyparty.accounts = [
         "admin"
-        "joni"
-        "anni"
         "guest"
-      ];
-      copyparty.groups.family = [
-        "joni"
-        "anni"
       ];
       copyparty.usernames = true;
       # simple on purpose: 8 pronounceable lowercase letters
@@ -32,8 +28,7 @@
           path = "/data/share/upload";
           access.rwmd = [
             "admin"
-            "joni"
-            "anni"
+            "@family"
             "guest"
           ];
         };

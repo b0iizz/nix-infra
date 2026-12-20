@@ -675,6 +675,22 @@
         "type": "github"
       }
     },
+    "private": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797757409,
+        "narHash": "sha256-U0T+5dR4imO84CAW/5Rx4Yezyr3Qws3VBCqjKfDuhTo=",
+        "ref": "refs/heads/main",
+        "rev": "6a53145c277029fbafc277e66ef3fddf5dc5e3a6",
+        "revCount": 1,
+        "type": "git",
+        "url": "ssh://git@github.com/b0iizz/nix-private.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@github.com/b0iizz/nix-private.git"
+      }
+    },
     "root": {
       "inputs": {
         "agenix": "agenix",
@@ -693,6 +709,7 @@
         "nixos-images": "nixos-images_2",
         "nixpkgs": "nixpkgs",
         "preservation": "preservation",
+        "private": "private",
         "treefmt-nix": "treefmt-nix_4"
       }
     },

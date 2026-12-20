@@ -37,14 +37,7 @@
 
   registry.defaultSystem = "x86_64-linux";
 
-  registry.users.joni = {
-    description = "Jonathan";
-    uid = 1000;
-    admin = true;
-    sshKeys = [ ];
-    # Groups a role gives every account are set by the role (`users.accountGroups`).
-    extraGroups = [ ];
-  };
+  # The people (`registry.users`) are in nix-private (modules/private.nix).
 
   # Root: key-only over SSH (see secrets module), generated password for the
   # console. Accounts are fully declarative, passwords can't be changed ad hoc.
