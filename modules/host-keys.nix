@@ -1,5 +1,5 @@
-# host-keys: the CLI for each host's two keys, sshd's ed25519 host key
-# (host.pub) and the post-quantum age key its secrets are rekeyed to
+# host-keys: the CLI for each host's two keys, sshd's post-quantum hybrid host key
+# (mldsa44-ed25519, host.pub) and the post-quantum age key its secrets are rekeyed to
 # (host-age.pub), both stored encrypted to the master in secrets/host-keys.
 # It generates, rotates, installs, checks and exports them; `host-keys help`
 # has the commands. In the dev shell; `provision` uses `export`, and secrets.nix
@@ -108,7 +108,7 @@ in
           master_dir=$root${lib.escapeShellArg masterDir}
 
           # Where NixOS (see secrets.nix) expects the host keys on the target.
-          key_path=/etc/ssh/ssh_host_ed25519_key
+          key_path=/etc/ssh/ssh_host_mldsa44_ed25519_key
           age_key_path=/etc/ssh/age_host_pq_key
 
           usage() {
@@ -117,7 +117,7 @@ in
 
           A host has two keys, each stored age-encrypted to the master
           recipients in secrets/master/*.pub next to its plaintext public key:
-            ssh  sshd's host key (ed25519), host.pub
+            ssh  sshd's host key (mldsa44-ed25519: ML-DSA-44 + Ed25519), host.pub
             age  a post-quantum age identity (age-keygen -pq), host-age.pub;
                  agenix-rekey rekeys every host secret to it, and the host
                  decrypts them with it from /etc/ssh/age_host_pq_key
@@ -240,7 +240,7 @@ in
               age-keygen -pq -o "$tmp/key" 2>"$tmp/keygen.log" || { cat "$tmp/keygen.log" >&2; exit 1; }
               age-keygen -y "$tmp/key" >"$tmp/key.pub"
             else
-              ssh-keygen -q -t ed25519 -N "" -C "" -f "$tmp/key"
+              ssh-keygen -q -t mldsa44-ed25519 -N "" -C "" -f "$tmp/key"
             fi
             mkdir -p "$(dirname "$age")" "$(dirname "$pub")"
             rage -a -e "''${recipient_args[@]}" -o "$age.new" "$tmp/key"
@@ -330,7 +330,7 @@ in
 
           # POSIX sh, no single quotes: it is passed through `sh -c '...'`.
           # shellcheck disable=SC2016
-          install_script='set -eu; umask 077; d=/etc/ssh; mkdir -p "$d"; read -r pub; cat > "$d/.host_key.new"; chmod 600 "$d/.host_key.new"; command -v ssh-keygen >/dev/null || { echo "ssh-keygen is missing, cannot check the key, aborting" >&2; rm -f "$d/.host_key.new"; exit 1; }; got=$(ssh-keygen -y -f "$d/.host_key.new" | cut -d" " -f2); want=$(echo "$pub" | cut -d" " -f2); [ "$got" = "$want" ] || { echo "host key does not match public key, aborting" >&2; rm -f "$d/.host_key.new"; exit 1; }; printf "%s\n" "$pub" > "$d/.host_key.pub.new"; chmod 644 "$d/.host_key.pub.new"; mv -f "$d/.host_key.new" "$d/ssh_host_ed25519_key"; mv -f "$d/.host_key.pub.new" "$d/ssh_host_ed25519_key.pub"'
+          install_script='set -eu; umask 077; d=/etc/ssh; mkdir -p "$d"; read -r pub; cat > "$d/.host_key.new"; chmod 600 "$d/.host_key.new"; command -v ssh-keygen >/dev/null || { echo "ssh-keygen is missing, cannot check the key, aborting" >&2; rm -f "$d/.host_key.new"; exit 1; }; got=$(ssh-keygen -y -f "$d/.host_key.new" | cut -d" " -f2); want=$(echo "$pub" | cut -d" " -f2); [ "$got" = "$want" ] || { echo "host key does not match public key, aborting" >&2; rm -f "$d/.host_key.new"; exit 1; }; printf "%s\n" "$pub" > "$d/.host_key.pub.new"; chmod 644 "$d/.host_key.pub.new"; mv -f "$d/.host_key.new" "$d/ssh_host_mldsa44_ed25519_key"; mv -f "$d/.host_key.pub.new" "$d/ssh_host_mldsa44_ed25519_key.pub"'
 
           # The same for the age key, minus the check: hosts have no
           # age-keygen, so deploy_one checks the pair before sending it.
@@ -467,14 +467,14 @@ in
             (
               umask 077
               mkdir -p "$dir"
-              printf '%s\n' "$key" >"$dir/ssh_host_ed25519_key"
-              printf '%s\n' "$pub" >"$dir/ssh_host_ed25519_key.pub"
+              printf '%s\n' "$key" >"$dir/ssh_host_mldsa44_ed25519_key"
+              printf '%s\n' "$pub" >"$dir/ssh_host_mldsa44_ed25519_key.pub"
               printf '%s\n' "$age_key" >"$dir/age_host_pq_key"
               printf '%s\n' "$age_pub" >"$dir/age_host_pq_key.pub"
               chmod 400 "$dir/age_host_pq_key"
               chmod 644 "$dir/age_host_pq_key.pub"
               chmod 755 "$2/etc" "$dir"
-              chmod 644 "$dir/ssh_host_ed25519_key.pub"
+              chmod 644 "$dir/ssh_host_mldsa44_ed25519_key.pub"
             )
             info "$h: wrote $dir; use: nixos-anywhere --extra-files $2 ..."
           }

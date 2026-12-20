@@ -507,7 +507,7 @@ withInputs
                   # The private host keys go over this connection, so it only
                   # talks to the key pinned (and confirmed) above.
                   nixos-anywhere --flake "$root#$h" --extra-files "$extra" \
-                    --chown /etc/ssh/ssh_host_ed25519_key 0:0 \
+                    --chown /etc/ssh/ssh_host_mldsa44_ed25519_key 0:0 \
                     --chown /etc/ssh/age_host_pq_key 0:0 \
                     "''${pinopts[@]}" \
                     "''${flags[@]}" "''${passthrough[@]}" "$dest"

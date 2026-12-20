@@ -80,6 +80,7 @@ in
             };
             tc = target.config.system.build;
             persistDir = target.config.disko-layouts.impermanence.persistDir;
+            sshPort = lib.head target.config.services.openssh.ports;
             luks = target.config.disko-layouts.luks;
             # a person's home; the people are in nix-private
             home = target.config.users.users.${lib.head (lib.attrNames config.registry.users)}.home;
@@ -122,7 +123,7 @@ in
               '')
               (pkgs.writeShellScriptBin "disko" "exec ${tc.diskoScript}")
               (pkgs.writeShellScriptBin "ssh" "true")
-              (pkgs.writeShellScriptBin "ssh-keyscan" ''echo "''${*: -1} $(cat /tmp/key/ssh_host_ed25519_key.pub)"'')
+              (pkgs.writeShellScriptBin "ssh-keyscan" ''echo "''${*: -1} $(cat /tmp/key/ssh_host_mldsa44_ed25519_key.pub)"'')
               (pkgs.writeShellScriptBin "nixos-anywhere" ''
                 while [ $# -gt 0 ]; do
                   case $1 in
@@ -184,20 +185,20 @@ in
               # throwaway host keys, and the files `provision` checks for in the repository
               installer.succeed(
                   "mkdir -p /tmp/key /tmp/flake",
-                  '${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C "" -f /tmp/key/ssh_host_ed25519_key',
+                  '${pkgs.openssh}/bin/ssh-keygen -q -t mldsa44-ed25519 -N "" -C "" -f /tmp/key/ssh_host_mldsa44_ed25519_key',
                   "install -m 400 ${pqKey}/age_host_pq_key /tmp/key/",
                   "install -m 644 ${pqKey}/age_host_pq_key.pub /tmp/key/",
-                  "cp /tmp/key/ssh_host_ed25519_key.pub /tmp/flake/host.pub",
+                  "cp /tmp/key/ssh_host_mldsa44_ed25519_key.pub /tmp/flake/host.pub",
                   "cp /tmp/key/age_host_pq_key.pub /tmp/flake/host-age.pub",
                   "touch /tmp/flake/host.age /tmp/flake/facter.json",
               )
-              key = installer.succeed("cat /tmp/key/ssh_host_ed25519_key.pub")
+              key = installer.succeed("cat /tmp/key/ssh_host_mldsa44_ed25519_key.pub")
               commit = "printf '%s\\n' ${passphrase} ${passphrase} | FLAKE_ROOT=/tmp/flake provision commit ${name} --yes"
 
               with subtest("a remote commit sends the host keys and nothing else"):
                   installer.succeed(f"{commit} --target root@192.0.2.1 >&2")
                   sent = installer.succeed("cat /tmp/sent-files").split()
-                  assert sent == [".", "./etc", "./etc/ssh", "./etc/ssh/age_host_pq_key", "./etc/ssh/age_host_pq_key.pub", "./etc/ssh/ssh_host_ed25519_key", "./etc/ssh/ssh_host_ed25519_key.pub"], sent
+                  assert sent == [".", "./etc", "./etc/ssh", "./etc/ssh/age_host_pq_key", "./etc/ssh/age_host_pq_key.pub", "./etc/ssh/ssh_host_mldsa44_ed25519_key", "./etc/ssh/ssh_host_mldsa44_ed25519_key.pub"], sent
                   chown = installer.succeed("cat /tmp/sent-chown").splitlines()
                   assert "/etc/ssh/age_host_pq_key 0:0" in chown, chown
                   ${ifLuks ''installer.succeed("test \"$(cat /tmp/sent-luks-key)\" = ${passphrase}")''}
@@ -206,7 +207,7 @@ in
                   installer.succeed(f"{commit} --local >&2")
                   installer.succeed("findmnt /mnt${persistDir} && findmnt /mnt/etc/ssh && findmnt /mnt/boot")
                   installer.fail("test -e ${luks.passwordFile}")
-                  assert installer.succeed("cat /mnt/etc/ssh/ssh_host_ed25519_key.pub") == key
+                  assert installer.succeed("cat /mnt/etc/ssh/ssh_host_mldsa44_ed25519_key.pub") == key
                   installer.succeed("umount -R /mnt && sync")
                   installer.shutdown()
 
@@ -223,7 +224,11 @@ in
 
               with subtest("first boot has the layout, the host key and the kept state"):
                   target.succeed("findmnt ${persistDir} && findmnt /etc/ssh && findmnt /var/log")
-                  assert target.succeed("cat /etc/ssh/ssh_host_ed25519_key.pub") == key, "not the installed host key"
+                  assert target.succeed("cat /etc/ssh/ssh_host_mldsa44_ed25519_key.pub") == key, "not the installed host key"
+                  # sshd serves it, the key deploy and host-keys pin
+                  target.wait_for_unit("sshd.service")
+                  served = target.succeed("${pkgs.openssh}/bin/ssh-keyscan -p ${toString sshPort} 127.0.0.1 2>/dev/null")
+                  assert key.split()[1] in served, served
                   # swap, and so the hibernation image, is in the encrypted volume
                   ${ifLuks ''target.succeed('test "$(swapon --show=NAME --noheadings)" = "$(readlink -f /dev/mapper/system-swap)"')''}
                   ${lib.optionalString (
