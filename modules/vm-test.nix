@@ -5,12 +5,13 @@
 #
 #   nix build .#vm-install-prometheus
 #
-# The VM runs the host's own roles and modules with a few changes: a small
-# virtual disk and swap, the test backdoor (so the test can run commands), no
-# EFI variables, throwaway host keys and no password secret (they cannot
-# decrypt it), plus one test secret for the throwaway post-quantum age key.
-# Everything else, the btrfs layout, LUKS where the host has it,
-# the initrd rollback service and `preservation`, is the host's own.
+# The VM runs the host's own roles and modules with a few changes: small
+# virtual disks (1 GiB for each disk besides root, RAID members too) and swap,
+# the test backdoor (so the test can run commands), no EFI variables,
+# throwaway host keys and no password secret (they cannot decrypt it), plus
+# one test secret for the throwaway post-quantum age key. Everything else, the
+# btrfs layout, LUKS and md arrays where the host has them, the initrd
+# rollback service and `preservation`, is the host's own.
 #
 # `provision` is the real tool; only what it reaches out to is stood in for:
 # the flake (`nix` answers from the target's configuration), the disks
@@ -56,7 +57,15 @@ in
 
                     age.secrets.vm-test-pq.file = "${pqKey}/test.age";
 
-                    disko.devices.disk.root.device = lib.mkForce "/dev/vda";
+                    disko.devices.disk = {
+                      root.device = lib.mkForce "/dev/vda";
+                    }
+                    # the other disks (RAID members, data) on vdc, vdd, ...; vdb is the installer's
+                    // lib.listToAttrs (
+                      lib.imap0 (
+                        i: n: lib.nameValuePair n { device = lib.mkForce "/dev/vd${lib.elemAt lib.lowerChars (i + 2)}"; }
+                      ) otherDisks
+                    );
                     disko-layouts.ramBytes = lib.mkForce (512 * 1024 * 1024);
                     disko-layouts.swap.size = lib.mkForce (256 * 1024 * 1024);
                     # ponytail: the VM has no token, so it tests the passphrase path; a canokey
@@ -78,6 +87,18 @@ in
                 )
               ];
             };
+            otherDisks = lib.attrNames (
+              removeAttrs self.nixosConfigurations.${name}.config.disko.devices.disk [ "root" ]
+            );
+            # the installer's root, then 1 GiB for each other disk; the target
+            # boots with the same files (it shares the installer's state dir)
+            emptyDisks = [ 8192 ] ++ map (_: 1024) otherDisks;
+            # the md arrays and their mountpoints, checked after each boot
+            arrays = lib.mapAttrsToList (n: md: {
+              inherit n;
+              mp = md.content.mountpoint;
+            }) target.config.disko.devices.mdadm;
+            forArrays = f: lib.concatMapStringsSep "\n    " f arrays;
             tc = target.config.system.build;
             persistDir = target.config.disko-layouts.impermanence.persistDir;
             sshPort = lib.head target.config.services.openssh.ports;
@@ -146,7 +167,7 @@ in
                   virtualisation.diskSize = 20 * 1024;
                   virtualisation.cores = 4;
                   # the installed system lives on /dev/vda; the installer boots from vdb
-                  virtualisation.emptyDiskImages = [ 8192 ];
+                  virtualisation.emptyDiskImages = emptyDisks;
                   virtualisation.rootDevice = "/dev/vdb";
                   virtualisation.fileSystems."/".autoFormat = true;
                   virtualisation.diskImage = "./target.qcow2";
@@ -161,10 +182,14 @@ in
                   nix.settings.substituters = lib.mkForce [ ];
                   # what `provision commit --local` looks for, as on the ISO
                   environment.etc."provision-installer".text = "iso";
+                  # mdadm's udev rules make /dev/md/<name>, as the ISO's installation-device profile does
+                  boot.swraid.enable = true;
+                  boot.swraid.mdadmConf = "PROGRAM ${pkgs.coreutils}/bin/true";
                 };
               target = {
                 # LUKS' key derivation takes 1 GiB
                 virtualisation.memorySize = 4096;
+                virtualisation.emptyDiskImages = emptyDisks;
                 virtualisation.diskImage = "./target.qcow2";
                 virtualisation.useBootLoader = true;
                 virtualisation.useEFIBoot = true;
@@ -238,6 +263,11 @@ in
                   target.succeed("test -d ${home}/Projects")
                   target.succeed("echo kept > ${home}/Projects/kept; echo gone > ${home}/gone; echo gone > /root/gone")
                   target.succeed("cat /etc/machine-id > ${home}/Projects/machine-id")
+                  # every array is assembled, not degraded, and mounted
+                  ${forArrays (
+                    a:
+                    ''target.succeed("mdadm --detail --test /dev/md/${a.n} && findmnt ${a.mp} && echo kept > ${a.mp}/kept")''
+                  )}
 
               target.shutdown()
               boot()
@@ -251,6 +281,7 @@ in
                     if luks.enable then "/dev/mapper/system-root" else "/dev/disk/by-partlabel/disk-root-root"
                   } /top")
                   target.succeed("test \"$(cat /top/old_roots/*${home}/gone)\" = gone")
+                  ${forArrays (a: ''target.succeed("test \"$(cat ${a.mp}/kept)\" = kept")'')}
 
               with subtest("agenix decrypts with the post-quantum host key"):
                   target.succeed("test \"$(stat -c %a:%U /etc/ssh/age_host_pq_key)\" = 400:root")
