@@ -149,17 +149,10 @@ withInputs
                 };
                 # The host key `host-keys` installs: ML-DSA-44 + Ed25519, so a
                 # quantum computer cannot forge it from host.pub.
-                # ponytail: ed25519 stays only while a host's committed host.pub
-                # is still ed25519, which the tools pin; drop it once all three
-                # are mldsa (host-keys rotate <h> --only ssh --deploy --restart-sshd).
                 hostKeys = lib.mkForce [
                   {
                     path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
                     type = "mldsa44-ed25519";
-                  }
-                  {
-                    path = "/etc/ssh/ssh_host_ed25519_key";
-                    type = "ed25519";
                   }
                 ];
               };
