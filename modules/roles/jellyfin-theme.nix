@@ -9,7 +9,8 @@
 # dark theme draws from `--jf-palette-*` variables, which the custom CSS
 # (branding) overrides, so no selector of the web client is in here.
 #
-# The wallpaper is prometheus's `desktop.wallpaper.default`, shrunk to a JPEG
+# The wallpaper is the desktop's default (`self.lib.wallpaper.default`, read
+# from no host, so atlas evaluates without prometheus), shrunk to a JPEG
 # of the screen's width. It is the login screen's image (the splashscreen) and
 # also the page background, dimmed with `base00` so the text stays readable
 # (`--jf-palette-background-defaultImage`).
@@ -108,7 +109,7 @@ in
       jellyfin.splashscreen =
         pkgs.runCommand "jellyfin-wallpaper.jpg" { nativeBuildInputs = [ pkgs.imagemagick ]; }
           ''
-            magick ${self.nixosConfigurations.prometheus.config.desktop.wallpaper.default} \
+            magick ${self.lib.wallpaper.default pkgs} \
               -resize 2560x -background '${hex "base00"}' -flatten -strip -quality 82 $out
           '';
       jellyfin.settings.branding = {

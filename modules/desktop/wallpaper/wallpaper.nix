@@ -24,6 +24,22 @@
   ...
 }:
 {
+  # The collection and its default, for hosts without a desktop too
+  # (modules/roles/jellyfin-theme.nix). Not a flake input: those are fetched
+  # again by every `nix flake update`. To take newer images, change the rev
+  # and the hash.
+  flake.lib.wallpaper = rec {
+    source =
+      pkgs:
+      pkgs.fetchFromGitHub {
+        owner = "b0iizz";
+        repo = "wallpapers";
+        rev = "4f8ae72e22c8fd160660f9cde6097acc8477731d";
+        hash = "sha256-D4btmZ3E3eNdQZ9vqn3jHDGknkVjH4cC9aL5zezHTdc=";
+      };
+    default = pkgs: "${source pkgs}/22.png";
+  };
+
   flake.modules.nixos.desktop =
     { config, pkgs, ... }:
     let
@@ -46,15 +62,6 @@
             --transition-fps ${toString cfg.transition.fps}
           cp -- "$1" "${current}"
         '';
-      };
-
-      # Not a flake input: those are fetched again by every `nix flake update`.
-      # To take newer images, change the rev and the hash.
-      wallpapers = pkgs.fetchFromGitHub {
-        owner = "b0iizz";
-        repo = "wallpapers";
-        rev = "4f8ae72e22c8fd160660f9cde6097acc8477731d";
-        hash = "sha256-D4btmZ3E3eNdQZ9vqn3jHDGknkVjH4cC9aL5zezHTdc=";
       };
 
       # awww shows a plain color until it is given an image. The daemon
@@ -94,14 +101,14 @@
       options.desktop.wallpaper = {
         directory = lib.mkOption {
           type = lib.types.str;
-          default = "${wallpapers}";
+          default = "${self.lib.wallpaper.source pkgs}";
           defaultText = "github:b0iizz/wallpapers, pinned in the module";
           description = "Directory with the images; a leading `~` is the home directory.";
         };
 
         default = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
-          default = "${wallpapers}/22.png";
+          default = self.lib.wallpaper.default pkgs;
           defaultText = "22.png of the pinned collection";
           description = "Image to show when there is nothing to restore; null for none.";
         };
