@@ -3,8 +3,9 @@
 #
 #   roles = [ "disko-root-ext4" "public-facing" ];
 #
-# - fail2ban: NixOS's `sshd` jail, plus `nginx-abuse` on the per service logs
-#   of the public proxy (modules/public-proxy/nginx.nix): 20 answers of
+# - fail2ban: NixOS's `sshd` jail, plus `nginx-abuse` on a gateway of the
+#   public proxy, on the backend's per service logs (`logFile` of
+#   modules/public-proxy/nginx.nix): 20 answers of
 #   400/401/403/404 within a minute ban the address for 10 minutes, doubling
 #   with every repeat; GET requests for /Images/ do not count (Jellyfin). Bans
 #   use nftables sets of fail2ban's own; they survive a deploy because
@@ -36,14 +37,14 @@
       ...
     }:
     let
-      publicProxy = config.publicProxy.host or null;
+      publicProxy = config.publicProxy.host;
     in
     {
       services.fail2ban = {
         enable = true;
         bantime = "10m";
         bantime-increment.enable = true;
-        jails.nginx-abuse = lib.mkIf config.services.nginx.enable {
+        jails.nginx-abuse = lib.mkIf (publicProxy.isGateway && config.services.nginx.enable) {
           # one failure per log line; <HOST> is the first field of `combined`.
           # fail2ban cuts the timestamp out first, so skip to the request
           filter.Definition.failregex = ''^<HOST> [^"]*"[^"]*" (400|401|403|404) '';
@@ -53,7 +54,7 @@
           settings = {
             # NixOS defaults to the journal, which ignores `logpath`
             backend = "auto";
-            logpath = "/var/log/nginx/public-proxy-*.log";
+            logpath = publicProxy.backend.logFile "*";
             port = "http,https";
             maxretry = 20;
             findtime = "1m";
@@ -63,9 +64,9 @@
 
       # fail2ban expands the jail's log glob when it starts and never again: a
       # service added to the proxy later would run unwatched until a restart
-      systemd.services.fail2ban.restartTriggers = lib.optional (publicProxy != null) (
-        builtins.toJSON (map (r: r.id) publicProxy.routes)
-      );
+      systemd.services.fail2ban.restartTriggers = [
+        (builtins.toJSON (map (r: r.id) publicProxy.routes))
+      ];
 
       networking.nftables.enable = true;
       networking.firewall.filterForward = true;
@@ -91,7 +92,9 @@
           lib.optional (!c.services.fail2ban.enable) "${name}: fail2ban is off"
           ++ lib.optional (!c.networking.firewall.filterForward) "${name}: forwarding is not filtered"
           ++ lib.optional (
-            c.services.nginx.enable && !(c.services.fail2ban.jails ? nginx-abuse)
+            c.publicProxy.host.isGateway
+            && c.services.nginx.enable
+            && !(c.services.fail2ban.jails ? nginx-abuse)
           ) "${name}: no nginx jail"
         ) hosts
       );
