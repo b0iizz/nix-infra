@@ -25,18 +25,21 @@
 #
 # Gateways read `publicProxy.expose` of every origin from its evaluated
 # configuration, so adding a service only touches the origin. Reads only go
-# from gateway to origin; origins never look at the aggregate.
+# from gateway to origin; origins never look at the aggregate. So evaluating
+# a gateway evaluates every origin: an error in an origin's configuration
+# also fails the gateway's build and deploy.
 #
 # This file is the glue: it resolves services into backend-neutral routes,
-# validates them, derives DNS records (plus `extraRecords`), sets up the tunnel and the parts of
-# a gateway every backend shares (firewall, Let's Encrypt). The rest of
-# this directory plugs into it:
+# validates them, derives DNS records (plus `extraRecords`), sets up the
+# tunnel and the parts of a gateway every backend shares (firewall, Let's
+# Encrypt). The rest of this directory plugs into it:
 #
 # - Backends (nginx.nix) register in `publicProxy.backends.<name>`:
 #
 #     { user; group;            # the proxy runs as, may read certificates
 #       unit;                   # its systemd service
 #       logFile = id: path;     # per service access log, for fail2ban
+#                               # (modules/roles/public-facing.nix)
 #       config = { routes, tlsFor, acmeWebroot }: <NixOS config>; }
 #
 #   A route (`resolveService`) carries `id`, `protocol`, `domains`,
@@ -48,10 +51,9 @@
 #   /.well-known/acme-challenge/ from `acmeWebroot` on port 80 and reloads
 #   itself after renewals.
 #
-# - Features (cloudflare.nix, ban-list.nix) add configuration errors
-#   (`internal.problems`) and NixOS modules to `flake.modules.nixos.public-proxy`,
-#   which read this host's share of the proxy from the NixOS option
-#   `publicProxy.host`.
+# - Features (cloudflare.nix) add configuration errors (`internal.problems`)
+#   and NixOS modules to `flake.modules.nixos.public-proxy`, which read
+#   this host's share of the proxy from the NixOS option `publicProxy.host`.
 #   On gateways, Cloudflare origin certificates are taken from the NixOS
 #   option `publicProxy.internal.originCertificates.<zone>`.
 {
