@@ -1,0 +1,167 @@
+# Post-quantum migration and secret rotation
+
+Goal: nothing an attacker can record today (this public repo, its git history,
+WireGuard traffic, SSH and TLS sessions) becomes readable once quantum computers
+exist, and every secret gets a new value. Delete this file once phase 5 is done.
+
+Status: phase 0 done, phase 1 item 1 done.
+
+## Why
+
+Everything in `secrets/` is encrypted to classical keys whose public halves are
+in this repo, so Shor's algorithm opens all of it, including git history:
+
+| Where                                                      | Encrypted to                 |
+| ---------------------------------------------------------- | ---------------------------- |
+| `secrets/generated`, `manual`, `public-proxy`, `host-keys` | fido2-hmac master (X25519)   |
+| `secrets/rekeyed/*`                                        | ssh-ed25519 host keys        |
+| WireGuard `hub` and `edge` traffic                         | Curve25519 handshake, no PSK |
+
+History cannot be taken back, so every value is rotated, and no new value may
+be pushed under a classical key.
+
+Already post-quantum: SSH key exchange (OpenSSH 10.6 negotiates
+`mlkem768x25519-sha256`), TLS on phoebe (`recommendedTlsSettings` offers
+`X25519MLKEM768` first), LUKS (symmetric).
+
+Authentication only matters once a quantum computer exists, and only for active
+attacks: SSH host keys can move to `ssh-mldsa44-ed25519` (phase 6); FIDO2 SSH
+keys have no post-quantum type (`sk-` only for ed25519 and ecdsa), so a second
+software key is the only option (phase 7). WireGuard static keys, TLS
+certificates and Nix signatures stay as they are.
+
+## Facts this relies on (checked 2026-12-20)
+
+- Hosts run age 1.3.2: native hybrid ML-KEM-768 + X25519 keys (`age-keygen -pq`,
+  `age1pq1…`, `AGE-SECRET-KEY-PQ-1…`); the package ships `age-plugin-pq`.
+- agenix-rekey always runs rage 0.12.1. rage encrypts to `age1pq1` only with
+  `age-plugin-pq` on PATH, and decrypts only with the plugin form of an
+  identity (`age-plugin-pq -identity`, `AGE-PLUGIN-PQ-1…`).
+- age and rage both refuse to mix post-quantum and classical recipients.
+- age-plugin-fido2-hmac 0.5.0 `-g -pq` (separate identity) gives a native
+  `age1pq1` recipient and no classical key line. rage encrypts to it without the
+  token and decrypts with one touch; so does age. Its credential is
+  non-discoverable (`RK: "false"`), so it uses no slot on the key: the identity
+  file is the only copy of the credential id.
+- The hmac secret is both the X25519 scalar and the seed of the hybrid key
+  (`SHAKE256(seed)`). The existing credentials' classical keys are public, so
+  they can never become post-quantum: new credentials are needed, and a
+  classical key of a new one must never be published. `-y` prints one unless
+  `-pq` is given.
+- `/etc/ssh` is a persistent subvolume needed for boot on prometheus, so a host
+  key in it needs no disko change and no reinstall.
+
+## Decisions
+
+1. Kept values: the Cloudflare tokens are rotated in the dashboard; the
+   university values (share, eduroam, VPN) only by the university. What is kept
+   stays readable from history to a future quantum attacker.
+2. The admin FIDO2 SSH key files (`user-ssh-*-fido2*`) are re-encrypted, not
+   regenerated: their public keys are the weak point, the file is only a key
+   handle, and new keys would force an awkward deploy order.
+3. New root, admin and family passwords (`user-plain-*`, copyparty, Jellyfin)
+   need handing out.
+
+## Phase 0: try the tools (done)
+
+rage through `age-plugin-pq`, the plugin-form identity, age on the host side,
+mixing refused, and a throwaway `-g -pq` credential on the main token: all
+passed.
+
+## Phase 1: code (only public material)
+
+1. [x] `pkgs.age` (age-plugin-pq) in `age.rekey.agePlugins`, the dev shell and
+       the `host-keys` CLI; the master comment in `modules/secrets.nix` says how to
+       make a post-quantum pair.
+2. [ ] Host age key: a second part of `hostkey` in `modules/registry.nix`
+       (public key `modules/hosts/<h>/host-age.pub`, private key
+       `secrets/host-keys/<h>-age.age`, the half-pair check); `host-keys
+generate|rotate|deploy|verify|export|show|pub` handle it, deploying
+       `/etc/ssh/age_host_pq_key` (0400 root, checked with `age-keygen -y` before
+       the `mv`); `provision commit` adds it to `$extra`; `hostPubkey` becomes the
+       age key; `identityPaths` lists the age key, then the SSH key, until phase 5
+       (agenix skips a missing identity).
+3. [ ] WireGuard PSKs in `modules/wireguard.nix`: one secret per network and
+       host pair, `wireguard-psk-<net>-<a>-<b>` with the names sorted, from `wg
+genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
+       both peers. The `edge` one matters most: it carries nas traffic as plain
+       HTTP after phoebe ends TLS.
+4. [ ] `checks.secrets-pq`: every `secrets/**/*.age` (armored ones decoded)
+       holds only `mlkem768x25519` and `*-grease` stanzas, `secrets/master-old`
+       excepted. Make it fail once on purpose. It fails until phase 3, so keep it
+       out of `nix flake check` until then.
+5. [ ] SSH `KexAlgorithms` limited to `mlkem768x25519-sha256` and
+       `sntrup761x25519-sha512`, on servers and clients.
+6. [ ] Checks: `vm-test-prometheus` (provision ships the age key, `/run/agenix`
+       fills), `host-keys`, `lib`, `nix flake check`, `treefmt`.
+
+## Phase 2: new keys (local, not pushed)
+
+1. `age-plugin-fido2-hmac -g -pq` on each token, answering y to a separate
+   identity: `secrets/master/fido2-pq-identity.hmac` + `fido2-pq.pub`, and the
+   same for the backup. The `.pub` holds the `(pq safe)` key.
+2. In the same commit, `git mv secrets/master/fido2* secrets/master-old/`:
+   otherwise every encryption fails on mixed recipients.
+3. `host-keys generate --all`: host age keys, encrypted to the new master.
+4. `host-keys deploy` per host. Until phase 4 the hosts ignore the file.
+
+## Phase 3: rotate (local, not pushed)
+
+1. New Cloudflare tokens into `agenix edit`; university re-enrolment if decided.
+2. Kept values, re-encrypted file by file, the plaintext on tmpfs, `-a` for the
+   armored ones (`host-keys/`, `public-proxy/`):
+   `rage -d -i secrets/master-old/fido2-identity.hmac F.age > F.plain`, then
+   `rage -e -r "$(cat secrets/master/fido2-pq.pub)" -r "$(cat secrets/master/fido2-pq-backup.pub)" -o F.new F.plain && mv F.new F.age && shred -u F.plain`.
+3. `git rm` every generated file not kept (with the `.pub` files of the
+   WireGuard and sftp keys), then `agenix generate` recreates them and makes
+   the PSKs.
+4. `git rm -r secrets/rekeyed/*`, then `agenix rekey -a`.
+5. Build every host's `system.build.toplevel` (new rekeyed paths), then
+   `nix flake check`; `checks.secrets-pq` passes.
+6. Note the new passwords: `rage -d -i secrets/master/fido2-pq-identity.hmac secrets/generated/user-plain-<host>-<id>.age`.
+
+## Phase 4: deploy
+
+1. atlas and phoebe back to back (the PSK changes on both ends; nas and the hub
+   are down in between): `deploy test atlas`, check `/run/agenix` and
+   `journalctl -b | grep agenix`, then `deploy switch atlas`,
+   `deploy switch phoebe`.
+2. prometheus last, locally: `deploy test`, check `/run/agenix`, `sudo -v` with
+   the new password, `wg show`; then `deploy switch`. On failure, boot the
+   previous generation.
+3. Hand out the new passwords; revoke the old Cloudflare tokens.
+
+## Phase 5: push and clean up
+
+1. Push only now.
+2. Drop the SSH key from `identityPaths`, deploy.
+3. `git rm -r secrets/master-old`.
+4. Update CLAUDE.md (current state, admin access), the headers of
+   `secrets.nix`, `host-keys.nix` and `wireguard.nix`, and the `host-keys`
+   help.
+
+## Phase 6 (recommended): post-quantum SSH host keys
+
+1. A key type setting in `host-keys`, `provision` and the vm-test fixtures:
+   `ssh-keygen -t mldsa44-ed25519`.
+2. sshd offers both keys; `host.pub` switches to the mldsa key, which the tools
+   pin; then ed25519 goes.
+3. Update `known_hosts` everywhere else.
+
+## Phase 7 (optional): second, post-quantum admin key
+
+1. A software `mldsa44-ed25519` key per admin, generated like the admin FIDO2
+   keys (`modules/users.nix`) and installed on the `keyHosts`.
+2. `AuthenticationMethods "publickey,publickey"`: login needs both keys.
+3. One host first, with a root session open.
+
+## Pitfalls
+
+- A pushed classical key of a new credential, or new values pushed before
+  phase 3 ends, is recorded for good.
+- rewriting history does not help: it is already copied.
+- Out of reach: the university VPN, and clients that only offer classical TLS.
+- copyparty's SFTP server may not offer ML-KEM key exchange: check the
+  `kex: algorithm:` line of `ssh -v`; if classical, keep that traffic in the hub
+  tunnel.
+- Keep the PSKs after WireGuard v2.

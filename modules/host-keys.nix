@@ -45,6 +45,7 @@ in
         runtimeInputs = [
           pkgs.rage
           pkgs.age-plugin-fido2-hmac
+          pkgs.age # age-plugin-pq: encrypting to a post-quantum master
           pkgs.gawk
           config.agenix-rekey.package
         ];

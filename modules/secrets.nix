@@ -22,6 +22,11 @@ withInputs
       # One token per `<name>-identity.hmac` in secrets/master, with its public
       # key in `<name>.pub` (`fido2-identity.hmac` + `fido2.pub`): add a backup
       # token by dropping in a second pair, then `agenix rekey -a`.
+      # A post-quantum pair comes from `age-plugin-fido2-hmac -g -pq` (answer y
+      # to a separate identity); its `.pub` is the `(pq safe)` age1pq1 key.
+      # age refuses to mix post-quantum and classic recipients, so all pairs
+      # are one kind. Never publish a classic key of a pq credential (`-y`
+      # without `-pq` prints one): it yields the pq key too.
       masterDir = config.registry.secretsDir + "/master";
       masterIdentities = lib.pipe (builtins.readDir masterDir) [
         builtins.attrNames
@@ -47,6 +52,7 @@ withInputs
           make-shells.default = { pkgs, ... }: {
             packages = [
               pkgs.age-plugin-fido2-hmac
+              pkgs.age # age-keygen -pq, and age-plugin-pq for rage
               pkgs.rage
               config.agenix-rekey.package
             ];
@@ -71,7 +77,12 @@ withInputs
             age.rekey = {
               inherit masterIdentities;
 
-              agePlugins = [ pkgs.age-plugin-fido2-hmac ];
+              # rage encrypts to age1pq1 recipients only through age-plugin-pq,
+              # which ships with age.
+              agePlugins = [
+                pkgs.age-plugin-fido2-hmac
+                pkgs.age
+              ];
 
               hostPubkey = config.host-context.hostkey.publicKey;
 
