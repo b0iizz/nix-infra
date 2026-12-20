@@ -16,7 +16,6 @@
     {
       config,
       pkgs,
-      wireguard,
       ...
     }:
     {
@@ -55,10 +54,10 @@
       # ponytail: iptables only; with networking.nftables this needs a table of its own
       networking.firewall.extraCommands = lib.concatMapStrings (
         i:
-        lib.optionalString (!(config.networking.firewall.interfaces ? ${i.interface})) ''
-          ip46tables -I nixos-fw -i ${i.interface} -m conntrack --ctstate NEW -j nixos-fw-refuse
+        lib.optionalString (!(config.networking.firewall.interfaces ? ${i})) ''
+          ip46tables -I nixos-fw -i ${i} -m conntrack --ctstate NEW -j nixos-fw-refuse
         ''
-      ) (lib.attrValues wireguard.interfaces);
+      ) (lib.attrNames config.networking.wireguard.interfaces);
 
       persist = {
         directories = [

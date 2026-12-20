@@ -48,9 +48,10 @@
 #   /.well-known/acme-challenge/ from `acmeWebroot` on port 80 and reloads
 #   itself after renewals.
 #
-# - Features (cloudflare.nix, ban-list.nix) add fields to the `publicProxy`
-#   module argument (`internal.hostData`), configuration errors
-#   (`internal.problems`) and NixOS modules to `flake.modules.nixos.public-proxy`.
+# - Features (cloudflare.nix, ban-list.nix) add configuration errors
+#   (`internal.problems`) and NixOS modules to `flake.modules.nixos.public-proxy`,
+#   which read this host's share of the proxy from the NixOS option
+#   `publicProxy.host`.
 #   On gateways, Cloudflare origin certificates are taken from the NixOS
 #   option `publicProxy.internal.originCertificates.<zone>`.
 {
@@ -537,27 +538,23 @@ let
       optionals r.service.dns.manage (addressRecords ++ optional (srv != null) srvRecord)
     ) services;
 
-  # Handed to every host as the `publicProxy` module argument, together
-  # with the fields of `internal.hostData`. Origins must not touch `routes`
-  # or `problems`: they are built from the configurations of all origins,
-  # their own included.
-  hostData =
-    host:
-    {
-      inherit (cfg) zones tls;
-      inherit tunnelUp;
-      backendName = cfg.backend;
-      backend = cfg.backends.${cfg.backend};
-      network = cfg.tunnel.network;
-      isGateway = cfg.gateways ? ${host};
-      isOrigin = elem host cfg.origins;
-      gateways = allGateways;
-      tunnelAddresses = addressesOf host;
-      trustedProxies = concatMap addressesOf allGateways;
-      routes = routesOf host;
-      problems = problems ++ portProblems host;
-    }
-    // mapAttrs (_: f: f host) cfg.internal.hostData;
+  # Every host's NixOS option `publicProxy.host`. Origins must not touch
+  # `routes` or `problems`: they are built from the configurations of all
+  # origins, their own included.
+  hostData = host: {
+    inherit (cfg) zones tls;
+    inherit tunnelUp;
+    backendName = cfg.backend;
+    backend = cfg.backends.${cfg.backend};
+    network = cfg.tunnel.network;
+    isGateway = cfg.gateways ? ${host};
+    isOrigin = elem host cfg.origins;
+    gateways = allGateways;
+    tunnelAddresses = addressesOf host;
+    trustedProxies = concatMap addressesOf allGateways;
+    routes = routesOf host;
+    problems = problems ++ portProblems host;
+  };
 
   # -- NixOS -------------------------------------------------------------------
 
@@ -565,15 +562,13 @@ let
     {
       config,
       lib,
-      publicProxy,
-      wireguard,
       ...
     }:
     let
-      pp = publicProxy;
+      pp = config.publicProxy.host;
       hostName = config.networking.hostName;
       exposed = filterAttrs (_: s: s.enable) config.publicProxy.expose;
-      iface = wireguard.interfaces.${pp.network}.interface or null;
+      iface = config.wireguard.interfaces.${pp.network}.interface or null;
 
       backend = pp.backend;
       routes = pp.routes;
@@ -641,6 +636,14 @@ let
     in
     {
       options.publicProxy = {
+
+        host = mkOption {
+          type = types.raw;
+          readOnly = true;
+          internal = true;
+          default = hostData hostName;
+          description = "This host's share of the proxy: its role, routes and the flake's settings.";
+        };
 
         expose = mkOption {
           type = types.attrsOf serviceType;
@@ -944,13 +947,6 @@ in
 
     internal = {
 
-      hostData = mkOption {
-        type = types.attrsOf (types.functionTo types.raw);
-        default = { };
-        internal = true;
-        description = "Extra fields of the `publicProxy` module argument, computed from the host name.";
-      };
-
       problems = mkOption {
         type = types.listOf types.str;
         default = [ ];
@@ -979,8 +975,6 @@ in
           });
       };
     };
-
-    registry.extraHostArgs.publicProxy = host: hostData host.hostName;
 
     flake.publicProxyData = {
       inherit records;

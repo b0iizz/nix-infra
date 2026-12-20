@@ -7,6 +7,9 @@
 # from Cloudflare's edge. They need a backend level deny or the Cloudflare
 # API.
 { lib, config, ... }:
+let
+  inherit (config.publicProxy.banList) enable;
+in
 {
   options.publicProxy.banList.enable = lib.mkOption {
     type = lib.types.bool;
@@ -22,13 +25,11 @@
 
   config = {
 
-    publicProxy.internal.hostData.banList = _: { inherit (config.publicProxy.banList) enable; };
-
     flake.modules.nixos.public-proxy.imports = [
       (
-        { lib, publicProxy, ... }:
+        { lib, config, ... }:
         {
-          config = lib.mkIf (publicProxy.isGateway && publicProxy.banList.enable) {
+          config = lib.mkIf (enable && config.publicProxy.host.isGateway) {
             networking.nftables = {
               enable = lib.mkDefault true;
               tables.public-proxy = {

@@ -549,15 +549,13 @@ in
       // optionalAttrs (l.interface != null) { inherit (l) interface; }
     ) cfg.links;
 
-    registry.extraHostArgs.wireguard = host: { interfaces = interfacesFor host; };
-
     flake.modules.nixos.base.imports = [ self.modules.nixos.wireguard ];
 
     # Receiver. Relies on the agenix-rekey setup of the `secrets` module.
     flake.modules.nixos.wireguard =
-      { config, wireguard, ... }:
+      { config, ... }:
       let
-        ifaces = wireguard.interfaces;
+        ifaces = config.wireguard.interfaces;
         list = attrValues ifaces;
         ports = lib.remove null (map (i: i.listenPort) list);
         hubs = filter (i: i.isHub) list;
@@ -566,6 +564,14 @@ in
         );
       in
       {
+        options.wireguard.interfaces = mkOption {
+          type = types.raw;
+          readOnly = true;
+          default = interfacesFor config.host-context;
+          defaultText = "this host's interfaces of `wireguard.networks`, keyed by network name";
+          description = "This host's part of every network it is a member of, for modules that need its addresses or interface names.";
+        };
+
         config = mkIf (ifaces != { }) {
 
           assertions = [

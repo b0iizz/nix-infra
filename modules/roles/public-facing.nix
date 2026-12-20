@@ -33,9 +33,11 @@
     {
       config,
       lib,
-      publicProxy ? null,
       ...
     }:
+    let
+      publicProxy = config.publicProxy.host or null;
+    in
     {
       services.fail2ban = {
         enable = true;

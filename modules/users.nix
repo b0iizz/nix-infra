@@ -153,8 +153,7 @@ let
     }
   );
 
-  # Everything a single host needs to know, handed to the NixOS module as
-  # the `userAccounts` module argument.
+  # Everything a single host needs to know, for the NixOS module below.
   accountsFor = host: {
     root = rcfg.rootUser;
     inherit tokens;
@@ -227,8 +226,6 @@ in
 
   config = {
 
-    registry.extraHostArgs.userAccounts = accountsFor;
-
     flake.modules.nixos.base.imports = [ self.modules.nixos.users ];
 
     flake.modules.nixos.users =
@@ -236,10 +233,10 @@ in
         config,
         lib,
         pkgs,
-        userAccounts,
         ...
       }:
       let
+        userAccounts = accountsFor config.host-context;
         inherit (userAccounts) users root;
         hostName = config.networking.hostName;
         canDecrypt = config.host-context.hostkey.publicKey != null;

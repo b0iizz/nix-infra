@@ -316,17 +316,28 @@ let
         main()
       '';
 
+  # What one host's gateway jobs need of the Cloudflare settings.
+  cloudflareFor = host: {
+    inherit (cfg.cloudflare) dnsTokenFile originTokenFile acmeTokenFile;
+    dns = {
+      sync = cfg.dns.enable && cfg.dns.gateway == host;
+      inherit (cfg.dns) ttl prune;
+      zones = attrNames cfg.zones;
+      records = filter (r: r.zone != null) cfg.records;
+      unzoned = unique (map (r: r.name) (filter (r: r.zone == null) cfg.records));
+    };
+  };
+
   # Gateway side: certificates, secrets and the oneshot jobs.
   nixosModule =
     {
       config,
       pkgs,
-      publicProxy,
       ...
     }:
     let
-      pp = publicProxy;
-      cf = pp.cloudflare;
+      pp = config.publicProxy.host;
+      cf = cloudflareFor config.networking.hostName;
       backend = pp.backend;
 
       tool = "${cloudflareTool pkgs}/bin/public-proxy-cloudflare";
@@ -619,17 +630,6 @@ in
     publicProxy.internal.problems = optional (
       cfg.dns.enable && !(cfg.dns.gateway != null && cfg.gateways ? ${cfg.dns.gateway})
     ) "`dns.gateway` ${toString cfg.dns.gateway} is not in `gateways`";
-
-    publicProxy.internal.hostData.cloudflare = host: {
-      inherit (cfg.cloudflare) dnsTokenFile originTokenFile acmeTokenFile;
-      dns = {
-        sync = cfg.dns.enable && cfg.dns.gateway == host;
-        inherit (cfg.dns) ttl prune;
-        zones = attrNames cfg.zones;
-        records = filter (r: r.zone != null) cfg.records;
-        unzoned = unique (map (r: r.name) (filter (r: r.zone == null) cfg.records));
-      };
-    };
 
     flake.modules.nixos.public-proxy.imports = [ nixosModule ];
 

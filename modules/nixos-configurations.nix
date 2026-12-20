@@ -30,7 +30,6 @@ let
     };
 
     config = {
-      _module.args = lib.mapAttrs (_: f: f host) config.registry.extraHostArgs;
       host-context = host;
       networking.hostName = host.hostName;
       nixpkgs.hostPlatform = host.system;
@@ -56,14 +55,7 @@ let
     ++ host.modules;
 in
 {
-  options.registry.extraHostArgs = lib.mkOption {
-    type = lib.types.attrsOf (
-      lib.types.coercedTo lib.types.raw lib.toFunction (lib.types.functionTo lib.types.raw)
-    );
-    default = { };
-  };
-
-  config.flake.nixosConfigurations = lib.mapAttrs (
+  flake.nixosConfigurations = lib.mapAttrs (
     _name: host:
     inputs.nixpkgs.lib.nixosSystem {
       modules = collectHostModules host;

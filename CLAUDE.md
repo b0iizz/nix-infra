@@ -52,7 +52,7 @@ Which checks: every change gets `nix flake check --no-build` and `treefmt`. Desk
 ## Where things are
 
 - Host: `modules/hosts/<name>/default.nix` sets `registry.hosts.<name>` (`roles`, `modules`, `deploy.*`, `provision.*`) next to its `host.pub` and `facter.json`. Options: `modules/registry.nix`. `provision new` writes a new one.
-- Role: any `flake.modules.nixos.<name>`, listed by name in a host's `roles` and resolved in `modules/nixos-configurations.nix`. Host data reaches NixOS modules as `config.host-context` and as the module arguments of `registry.extraHostArgs`.
+- Role: any `flake.modules.nixos.<name>`, listed by name in a host's `roles` and resolved in `modules/nixos-configurations.nix`. Host data reaches NixOS modules as `config.host-context`; what a feature derives from it per host is a read-only NixOS option of that feature (`wireguard.interfaces`, `publicProxy.host`), never a module argument.
 - Users and admin keys: `modules/users.nix`, policy in `modules/flake-root.nix`. Secrets: `modules/secrets.nix`, ciphertext in `secrets/` (`master/`, `host-keys/`, `generated/`, `rekeyed/<host>/`).
 - Disks: `modules/disk-select.nix` picks them from `facter.json`; `modules/disko-layouts.nix` holds the layouts (roles `disko-root-*`, `disko-raid`, `disko-data`). Root wipe: `modules/lib/impermanence.nix`. What survives it: `persist.*` in `modules/persist.nix`.
 - Tools: `modules/provision.nix`, `modules/deploy.nix` and `modules/host-keys.nix`, on `modules/lib/cli.nix`. At run time they read `nix eval .#<tool>Data` from the checkout.
