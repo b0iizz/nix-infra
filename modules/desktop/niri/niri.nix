@@ -84,11 +84,7 @@
 
         input = {
           keyboard = {
-            xkb = {
-              layout = "de,us";
-              variant = ",dvorak";
-              options = "grp:caps_toggle";
-            };
+            xkb.layout = "de";
             numlock = noArgs;
           };
           touchpad.tap = noArgs;
