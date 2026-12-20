@@ -678,11 +678,11 @@
     "private": {
       "flake": false,
       "locked": {
-        "lastModified": 1797773212,
-        "narHash": "sha256-bmAyJ3jDcca9iJYcofopWjj8SQweGo/MC1AadOIaiV0=",
+        "lastModified": 1797774569,
+        "narHash": "sha256-4fJ9ivD1brDFeI2Gsqf6S7hWUMS0EdEMRnGl/jhyAzE=",
         "ref": "refs/heads/main",
-        "rev": "fe7eccc9f0d62b8a239ec913b2c3d2bf103a3c14",
-        "revCount": 2,
+        "rev": "b17b706001ac2b70ed300f781c84149e0dc2578c",
+        "revCount": 3,
         "type": "git",
         "url": "ssh://git@github.com/b0iizz/nix-private.git"
       },
