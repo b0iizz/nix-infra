@@ -10,7 +10,7 @@
 # shared test hosts `h` (below) and are run here:
 #
 #   perSystem.desktopTests.testDrives = h: {
-#     expr = (h.quickshell h.withDrives).barItems ? Drives;
+#     expr = (h.quickshell h.full).barItems ? Drives;
 #     expected = true;
 #   };
 #
@@ -62,14 +62,6 @@
         "desktop"
         "greeter"
       ];
-      withDrives = host [
-        "desktop"
-        "drives"
-      ];
-      scaledGreeter = hostWith { wrappers.niri.settings.outputs.eDP-1.scale = 1.5; } [
-        "desktop"
-        "greeter"
-      ];
       # wifi, bluetooth and a battery
       laptopReport = withReport {
         hardware = {
@@ -79,8 +71,12 @@
         };
       };
       laptop = hostWith laptopReport [ "desktop" ];
-      # every part of the shell and the greeter: what qmllint reads
-      fullLaptop = hostWith laptopReport fullRoles;
+      # every part of the shell and the greeter, what qmllint reads, and a
+      # scaled output, which niri and the greeter take
+      fullLaptop = hostWith {
+        imports = [ laptopReport ];
+        wrappers.niri.settings.outputs.eDP-1.scale = 1.5;
+      } fullRoles;
       pam = c: name: c.security.pam.services.${name};
       # the reader is asked after the password (greetd and polkit)
       passwordFirst =
@@ -120,8 +116,7 @@
           full
           laptop
           withGreeter
-          withDrives
-          scaledGreeter
+          fullLaptop
           pam
           passwordFirst
           niri
@@ -315,9 +310,9 @@
             grep -q 'function resume(): void' $tree/LockScreen.qml
 
             # the drives widget and its menu are in the tree
-            dtree=${tree withDrives}
-            grep -q '"DrivesMenu"' ${data withDrives}
-            grep -q '"name":"Drives"' ${data withDrives}
+            dtree=${tree full}
+            grep -q '"DrivesMenu"' ${data full}
+            grep -q '"name":"Drives"' ${data full}
             test -e $dtree/Drives.qml
             test -e $dtree/DriveList.qml
 
@@ -355,12 +350,12 @@
             if grep -q 'NIRI_CONFIG' $niri/bin/niri-session; then echo "niri-session is wrapped" >&2; exit 1; fi
 
             # the login screen has the session's scale, then starts the greeter
-            set -- ${scaledGreeter.services.greetd.settings.default_session.command}
+            set -- ${fullLaptop.services.greetd.settings.default_session.command}
             grep -qx 'wlr-randr --output eDP-1 --scale 1.5 || true' $5
             grep -qx 'exec "$@"' $5
             test -x "$6"
             # and niri gets the same
-            grep -A1 -F '"output" "eDP-1"' ${scaledGreeter.programs.niri.package.configuration.constructFiles.generatedConfig.outPath} \
+            grep -A1 -F '"output" "eDP-1"' ${fullLaptop.programs.niri.package.configuration.constructFiles.generatedConfig.outPath} \
               | grep -qF '"scale" 1.5'
 
             grep -q 'AuthView {' $gtree/Greeter.qml

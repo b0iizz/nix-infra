@@ -39,11 +39,11 @@
   # started with the session (the tree: modules/desktop/shell/check.nix)
   perSystem.desktopTests.testDrives = h: {
     expr = {
-      item = (h.quickshell h.withDrives).barItems ? Drives;
-      overlay = (h.quickshell h.withDrives).overlays ? DrivesMenu;
-      entry = (h.quickshell h.withDrives).launcherEntries ? drives-menu;
-      udiskie = lib.hasInfix "udiskie" (h.execStart h.withDrives "udiskie");
-      udisks = h.withDrives.services.udisks2.enable;
+      item = (h.quickshell h.full).barItems ? Drives;
+      overlay = (h.quickshell h.full).overlays ? DrivesMenu;
+      entry = (h.quickshell h.full).launcherEntries ? drives-menu;
+      udiskie = lib.hasInfix "udiskie" (h.execStart h.full "udiskie");
+      udisks = h.full.services.udisks2.enable;
     };
     expected = {
       item = true;

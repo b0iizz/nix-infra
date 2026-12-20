@@ -235,7 +235,7 @@
       # an output's scale reaches niri (its config.kdl and the greeter's
       # scale: modules/desktop/shell/check.nix)
       desktopTests.testOutputs = h: {
-        expr = (h.niri h.scaledGreeter).outputs;
+        expr = (h.niri h.fullLaptop).outputs;
         expected.eDP-1.scale = 1.5;
       };
     };
