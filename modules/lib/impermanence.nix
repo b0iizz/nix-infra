@@ -1,7 +1,7 @@
 # The root wipe of `disko-root-impermanence` (modules/disko-layouts.nix), and a
 # VM test that it keeps what it must.
 #
-#   nix build .#checks.x86_64-linux.impermanence-rollback
+#   nix build .#vm-impermanence
 { ... }:
 let
   # Runs in the initrd on every boot. `partition` holds the btrfs, `keepDays`
@@ -50,7 +50,7 @@ in
       # (a sibling subvolume) survives, one in the old root is gone from the
       # new one but kept in /old_roots, a root retired long ago is deleted, and
       # with keepDays = 0 nothing is kept.
-      checks.impermanence-rollback = pkgs.testers.runNixOSTest {
+      packages.vm-impermanence = pkgs.testers.runNixOSTest {
         name = "impermanence-rollback";
         nodes.machine =
           { pkgs, ... }:

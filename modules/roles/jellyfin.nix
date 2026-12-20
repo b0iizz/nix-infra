@@ -63,7 +63,7 @@
 # synthetic clip); Dolby Vision and HLG are not tested. No low-power encoding
 # (needs the i915 GuC and HuC firmware loaded). Add them if HDR files stutter.
 #
-# Checked by `nix build .#checks.x86_64-linux.jellyfin-setup`, a VM with a real
+# Checked by `nix build .#vm-jellyfin`, a VM with a real
 # Jellyfin.
 { self, ... }:
 let
@@ -438,7 +438,7 @@ in
       '';
     in
     {
-      checks.jellyfin-setup = pkgs.testers.runNixOSTest {
+      packages.vm-jellyfin = pkgs.testers.runNixOSTest {
         name = "jellyfin-setup";
         nodes.machine =
           { pkgs, ... }:

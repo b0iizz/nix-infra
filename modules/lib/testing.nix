@@ -3,7 +3,9 @@
 #   unit   `self.lib.unitCheck pkgs "<name>" tests`: `lib.runTests` entries,
 #          failing at eval time, so `nix flake check --no-build` reports them
 #   build  a `runCommand` that runs or reads built files: `checks.<area>[-<aspect>]`
-#   VM     `pkgs.testers.runNixOSTest`, as `packages.vm-<name>` (modules/vm-test.nix)
+#   VM     `pkgs.testers.runNixOSTest`, as `packages.vm-<name>`, out of
+#          `checks` so `nix flake check` boots none; `nix build .#vm-tests`
+#          (defined here) builds them all
 #
 # `self.lib.testHost { system; roles; extra; }` evaluates a bare NixOS system
 # with the named roles of `self.modules.nixos`, for tests that need a host but
@@ -51,4 +53,14 @@
         ++ map (r: self.modules.nixos.${r}) roles;
       }).config;
   };
+
+  perSystem =
+    { pkgs, system, ... }:
+    {
+      packages.vm-tests = pkgs.linkFarmFromDrvs "vm-tests" (
+        lib.attrValues (
+          lib.filterAttrs (n: _: lib.hasPrefix "vm-" n && n != "vm-tests") self.packages.${system}
+        )
+      );
+    };
 }

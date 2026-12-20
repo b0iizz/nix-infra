@@ -3,7 +3,7 @@
 # what it must. One test per host with that role, no hardware and no secrets
 # needed:
 #
-#   nix build .#vm-test-prometheus
+#   nix build .#vm-install-prometheus
 #
 # The VM runs the host's own roles and modules with a few changes: a small
 # virtual disk and swap, the test backdoor (so the test can run commands), no
@@ -45,7 +45,7 @@ in
     {
       packages = lib.mapAttrs' (
         name: _host:
-        lib.nameValuePair "vm-test-${name}" (
+        lib.nameValuePair "vm-install-${name}" (
           let
             target = self.nixosConfigurations.${name}.extendModules {
               modules = [
