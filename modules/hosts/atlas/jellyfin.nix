@@ -192,9 +192,15 @@
             };
           };
         };
-        # a regenerated secret changes its ciphertext, which reruns the setup
+        # a regenerated secret changes its ciphertext, which reruns the setup;
+        # its hash, not its path, which is in the flake source and so changes
+        # with every commit. Not generated yet: nothing to set.
         systemd.services.jellyfin-setup.restartTriggers = map (
-          name: config.age.secrets.${secretOf name}.rekeyFile
+          name:
+          let
+            file = config.age.secrets.${secretOf name}.rekeyFile;
+          in
+          if builtins.pathExists file then builtins.hashFile "sha256" file else ""
         ) secrets;
         age.secrets = lib.listToAttrs (
           map (
