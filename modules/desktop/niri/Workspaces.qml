@@ -1,5 +1,5 @@
 // Bar item registered by the niri wrapper: the workspaces niri has right now
-// (they come and go), the focused one highlighted, click to switch. niri has
+// (they come and go) as dots, the focused one a wide pill, click to switch. niri has
 // no Quickshell module, so this follows `niri msg event-stream` and reads
 // `niri msg workspaces` whenever a workspace event arrives. Only shown inside
 // niri (NIRI_SOCKET is set by niri itself).
@@ -14,7 +14,7 @@ Row {
     property var workspaces: []
 
     visible: active
-    spacing: 8
+    spacing: 6
 
     Process {
         running: root.active
@@ -43,17 +43,48 @@ Row {
     Repeater {
         model: root.workspaces
 
-        Text {
+        // a dot per workspace, the focused one a wide pill; a named one shows its name
+        Rectangle {
+            id: pill
+
             required property var modelData
 
-            text: modelData.name ?? modelData.idx
-            color: modelData.is_focused ? Theme.base0D : Theme.base04
-            font.family: Theme.fontMonospace
-            font.pointSize: Theme.sizeDesktop
+            anchors.verticalCenter: parent.verticalCenter
+            width: label.visible ? label.implicitWidth + 12 : modelData.is_focused ? 24 : 8
+            height: label.visible ? label.implicitHeight + 2 : 8
+            radius: height / 2
+            // urgent, focused, shown on another monitor, other
+            color: modelData.is_urgent ? Theme.base08 : modelData.is_focused ? Theme.base0D : modelData.is_active ? Theme.base05 : Theme.base03
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: 150
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: 150
+                }
+            }
+
+            Text {
+                id: label
+
+                anchors.centerIn: parent
+                visible: !!pill.modelData.name
+                text: pill.modelData.name ?? ""
+                color: Theme.base00
+                font.family: Theme.fontMonospace
+                font.pointSize: Theme.sizeDesktop - 1
+            }
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(parent.modelData.idx)])
+                // a dot is small: the click area reaches a bit around it
+                anchors.margins: -4
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Quickshell.execDetached(["niri", "msg", "action", "focus-workspace", String(pill.modelData.idx)])
             }
         }
     }
