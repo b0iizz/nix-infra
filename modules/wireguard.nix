@@ -457,7 +457,7 @@ let
       let
         self' = n.members.${me};
         isSpoke = n.topology == "hub-and-spoke" && n.hub != me;
-        others = filterAttrs (h: _: h != me && rcfg.hosts.${h}.enable) n.members;
+        others = filterAttrs (h: _: h != me) n.members;
         targets =
           if isSpoke then
             filterAttrs (h: _: h == n.hub) others

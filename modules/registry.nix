@@ -7,7 +7,6 @@
 let
   inherit (lib)
     mkOption
-    mkEnableOption
     types
     importJSON
     fileContents
@@ -18,10 +17,6 @@ let
     { name, config, ... }:
     {
       options = {
-
-        enable = mkEnableOption "this host" // {
-          default = true;
-        };
 
         path = mkOption {
           type = types.path;

@@ -75,11 +75,6 @@ let
     {
       options = {
 
-        enable = mkOption {
-          type = types.bool;
-          default = true;
-        };
-
         description = mkOption {
           type = types.str;
           default = "";
@@ -167,10 +162,10 @@ let
     roleGroups = lib.unique (
       lib.concatMap (role: rcfg.userPolicy.roleGroups.${role} or [ ]) host.roles
     );
-    users = filterAttrs (_: u: u.enable && (u.hosts == null || elem host.hostName u.hosts)) rcfg.users;
+    users = filterAttrs (_: u: u.hosts == null || elem host.hostName u.hosts) rcfg.users;
   };
 
-  adminNames = attrNames (filterAttrs (_: u: u.enable && u.admin) rcfg.users);
+  adminNames = attrNames (filterAttrs (_: u: u.admin) rcfg.users);
 in
 {
 

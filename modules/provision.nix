@@ -34,7 +34,7 @@ withInputs
         target = host.provision.targetHost;
         user = host.provision.targetUser;
         buildOnTarget = host.deploy.buildOnTarget;
-      }) (lib.filterAttrs (_: host: host.enable) rcfg.hosts);
+      }) rcfg.hosts;
     in
     {
       # The CLI reads this live (`nix eval .#provisionData`), so a host created by

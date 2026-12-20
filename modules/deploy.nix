@@ -17,7 +17,7 @@ let
     buildOnTarget = host.deploy.buildOnTarget;
     # A host may belong to any number of groups.
     groups = lib.unique host.deploy.groups;
-  }) (lib.filterAttrs (_: host: host.enable) rcfg.hosts);
+  }) rcfg.hosts;
 in
 {
   # The CLI reads this live (`nix eval .#deployData`), so new hosts and group

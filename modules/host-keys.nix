@@ -15,7 +15,7 @@ let
     targets = host.deploy.targetHosts;
     user = host.deploy.targetUser;
     sshOpts = host.deploy.sshOpts;
-  }) (lib.filterAttrs (_: host: host.enable) rcfg.hosts);
+  }) rcfg.hosts;
 
   masterDir = relPath (rcfg.secretsDir + "/master");
 
@@ -25,7 +25,7 @@ let
     lib.filterAttrs (
       _: host:
       builtins.pathExists host.hostkey.privateKeyFile != builtins.pathExists (host.path + "/host.pub")
-    ) (lib.filterAttrs (_: host: host.enable) rcfg.hosts)
+    ) rcfg.hosts
   );
 in
 {

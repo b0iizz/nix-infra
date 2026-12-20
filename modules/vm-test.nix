@@ -24,7 +24,7 @@
 }:
 let
   hosts = lib.filterAttrs (
-    _: host: host.enable && lib.elem "disko-root-impermanence" host.roles
+    _: host: lib.elem "disko-root-impermanence" host.roles
   ) config.registry.hosts;
 in
 {
