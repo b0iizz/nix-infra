@@ -81,12 +81,16 @@ Done. What exists now:
   check. `hostPubkey` is the age key once `host-age.pub` exists, the ssh key
   before. `identityPaths` lists `/etc/ssh/age_host_pq_key`, then the ssh key.
 - `host-keys`: `generate` makes the keys a host lacks, skipping the age key
-  while the master is classical; `rotate --only ssh|age`; `deploy` installs
+  while the master is classical; `rotate --only ssh|age` (without `--only`
+  just the ssh key while the master is classical); `deploy` installs
   both (the age pair checked locally, the host has no `age-keygen`) with the
   age key's `.pub` next to it; `verify` compares that `.pub`; `export` writes
   both; `show`/`pub --age`; `list` has an AGE column. Any age key generation
   refuses a master that is not all `age1pq1`.
 - `provision`: `plan` shows the age key, `commit` chowns it.
+- `deploy switch|boot|test|dry-activate` stops before activating a host whose
+  `/etc/ssh/age_host_pq_key.pub` is not its `host-age.pub` (tested in
+  `checks.deploy-targets`).
 - `wireguard.presharedKeys` (default false): a generated PSK per pair of peers,
   `wireguard-psk-<net>-<a>-<b>`, one file rekeyed onto both. Off because
   agenix-rekey fails a build whose generated file is missing.
@@ -111,12 +115,15 @@ Done. What exists now:
 2. In the same commit, `git mv secrets/master/fido2* secrets/master-old/`:
    otherwise every encryption fails on mixed recipients. From here on
    `checks.secrets-pq` fails until phase 3 is done: do not push.
+   `nix flake check --no-build` does not build it and stays green, so before
+   any push until phase 5 run `nix build .#checks.x86_64-linux.secrets-pq`.
 3. Re-encrypt the ssh host keys (`secrets/host-keys/<h>.age`, armored) to the
    new master as in phase 3 step 2: `host-keys deploy` and `export` decrypt
    them too.
 4. `host-keys generate --all`: host age keys, encrypted to the new master.
 5. `host-keys deploy` per host, then `host-keys verify`. Until phase 4 the
-   hosts ignore the file.
+   hosts ignore the file. `deploy switch|boot|test` refuses a host without
+   the age key in its `host-age.pub`.
 
 ## Phase 3: rotate (local, not pushed)
 
@@ -131,7 +138,7 @@ Done. What exists now:
    recreates them and makes the PSKs.
 4. `git rm -r secrets/rekeyed/*`, then `agenix rekey -a`.
 5. Build every host's `system.build.toplevel` (new rekeyed paths), then
-   `nix flake check`; `checks.secrets-pq` passes.
+   `nix flake check`; `nix build .#checks.x86_64-linux.secrets-pq` passes.
 6. Note the new passwords: `rage -d -i secrets/master/fido2-pq-identity.hmac secrets/generated/user-plain-<host>-<id>.age`.
 
 ## Phase 4: deploy
@@ -147,7 +154,7 @@ Done. What exists now:
 
 ## Phase 5: push and clean up
 
-1. Push only now.
+1. Push only now, after `nix build .#checks.x86_64-linux.secrets-pq`.
 2. Drop the SSH key from `identityPaths`, deploy.
 3. `git rm -r secrets/master-old`.
 4. Drop the `wireguard.presharedKeys` option (always on), and the classical
@@ -181,3 +188,8 @@ Done. What exists now:
   mount is only post-quantum through the hub tunnel's PSK. Keep it on the hub
   address.
 - Keep the PSKs after WireGuard v2.
+- networkd reads WireGuard private keys and PSKs (systemd credentials) only
+  when it starts. Phase 4 restarts it, since the PSKs change its credential
+  list; a later rotation of a key or PSK keeps the path, so restart
+  systemd-networkd on both ends after deploying it, or the tunnel breaks once
+  either side restarts.

@@ -506,6 +506,9 @@ in
               ssh | age) kinds=("$only") ;;
               *) die "rotate: --only takes ssh or age" ;;
             esac
+            # Before the post-quantum master there is no age key to rotate:
+            # failing after the ssh key was replaced would leave it half done.
+            [ -n "$only" ] || master_is_pq || kinds=(ssh)
             parse_target_opts "''${args[@]}"
             set -- "''${rest[@]}"
             need_host "''${1:-}"

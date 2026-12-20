@@ -11,6 +11,8 @@ let
   hostsData = lib.mapAttrs (_name: host: {
     # Committed ssh host public key; deploys pin it when present.
     pub = cli.relPath (host.path + "/host.pub");
+    # The host's age key, which its secrets are rekeyed to once it exists.
+    agePub = cli.relPath (host.path + "/host-age.pub");
     targets = host.deploy.targetHosts;
     user = host.deploy.targetUser;
     sshOpts = host.deploy.sshOpts;
@@ -221,6 +223,23 @@ in
           sudo_flag=--use-remote-sudo
           if nixos-rebuild --help 2>&1 | grep -q -- '--sudo'; then sudo_flag=--sudo; fi
 
+          # A system whose secrets are rekeyed to the host's age key decrypts
+          # none of them on a machine without that key (passwords locked,
+          # services down), so check before activating. host-keys deploy
+          # writes the .pub next to the key.
+          check_age_key() {
+            local h=$1 pub want got
+            pub=$root$(field "$h" agePub)
+            [ -f "$pub" ] || return 0
+            want=$(cat "$pub")
+            if [ -z "$dest" ]; then
+              got=$(cat /etc/ssh/age_host_pq_key.pub 2>/dev/null || true)
+            else
+              got=$(ssh "''${sshopts[@]}" "$dest" 'cat /etc/ssh/age_host_pq_key.pub 2>/dev/null || true')
+            fi
+            [ "$got" = "$want" ] || die "$h: the machine does not have the age key in host-age.pub, so it could not decrypt its secrets; run: host-keys deploy $h"
+          }
+
           # Everything per-host runs in a subshell, so it can run in parallel.
           deploy_one() {
             local h=$1 action=$2 build_on_target flags=()
@@ -234,6 +253,7 @@ in
             fi
 
             resolve_target "$h"
+            check_age_key "$h"
             if [ -z "$dest" ]; then
               info "$h: $action (local)"
               # nixos-rebuild builds as you and only escalates to activate, so
@@ -364,20 +384,25 @@ in
       make-shells.default = cli.shellFor deploy;
 
       # Target picking: `deploy plan` against stub nix and ssh, where only
-      # `good` takes a login.
+      # `good` takes a login. Then the age key check before activating: the
+      # machine's age key is $HOST_AGE.
       checks.deploy-targets =
         let
           stubbed = deploy.withRuntimeInputs [
             (pkgs.writeShellScriptBin "nix" ''
               case $1 in
-                eval) echo '{"h":{"pub":"/h.pub","targets":["down","wrongkey","noauth","good","later"],"user":"root","sshOpts":[],"buildOnTarget":false,"groups":[]}}' ;;
+                eval) echo '{"h":{"pub":"/h.pub","agePub":"/h-age.pub","targets":["down","wrongkey","noauth","good","later"],"user":"root","sshOpts":[],"buildOnTarget":false,"groups":[]}}' ;;
                 build) echo /fake ;;
               esac
+            '')
+            (pkgs.writeShellScriptBin "nixos-rebuild" ''
+              [ "$1" = --help ] || echo "rebuild $1" >>"$PROBES"
             '')
             (pkgs.writeShellScriptBin "ssh" ''
               dest=''${*: -2:1}
               case ''${*: -1} in
                 true) ;;
+                *age_host_pq_key.pub*) printf '%s\n' "''${HOST_AGE:-}"; exit 0 ;;
                 "sudo -n true") echo "$dest sudo" >>"$PROBES"; echo "sudo: a password is required" >&2; exit 1 ;;
                 *) echo /fake; exit ;; # readlink -f /run/current-system: up to date
               esac
@@ -402,6 +427,14 @@ in
           [ "$(probes ${stubbed}/bin/deploy plan h --target good)" = "root@good " ]
           [ "$(fails ${stubbed}/bin/deploy plan h --target later)" = root@later ]
           [ "$(fails ${stubbed}/bin/deploy plan h --target alice@good)" = "alice@good sudo" ]
+
+          # no age key registered: activates
+          [ "$(probes ${stubbed}/bin/deploy test h --target good)" = "root@good rebuild test " ]
+          echo age1pq1x >h-age.pub
+          [ "$(HOST_AGE=age1pq1x probes ${stubbed}/bin/deploy test h --target good)" = "root@good rebuild test " ]
+          # the machine has another age key, or none: stops before nixos-rebuild
+          [ "$(HOST_AGE=age1pq1y fails ${stubbed}/bin/deploy test h --target good)" = root@good ]
+          [ "$(fails ${stubbed}/bin/deploy test h --target good)" = root@good ]
           touch $out
         '';
     };
