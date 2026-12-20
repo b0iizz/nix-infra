@@ -2,7 +2,6 @@
   lib,
   config,
   inputs,
-  self,
   ...
 }:
 let
@@ -67,7 +66,6 @@ in
   config.flake.nixosConfigurations = lib.mapAttrs (
     _name: host:
     inputs.nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit inputs self; };
       modules = collectHostModules host;
     }
   ) config.registry.hosts;
