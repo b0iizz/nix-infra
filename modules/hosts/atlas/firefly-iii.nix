@@ -106,7 +106,13 @@
           requires = [ "firefly-iii-setup.service" ];
           before = [ "phpfpm-firefly-iii.service" ];
           requiredBy = [ "phpfpm-firefly-iii.service" ];
-          restartTriggers = [ config.age.secrets.${secretOf "owner"}.rekeyFile ];
+          # the ciphertext's hash, not its path, which is in the flake source and
+          # so changes with every commit. Not generated yet: nothing to set.
+          restartTriggers =
+            let
+              file = config.age.secrets.${secretOf "owner"}.rekeyFile;
+            in
+            [ (if builtins.pathExists file then builtins.hashFile "sha256" file else "") ];
           script = ''APP_KEY="$(< ${appKey})" ${cfg.package.phpPackage}/bin/php ${createUser}'';
           serviceConfig = {
             Type = "oneshot";
