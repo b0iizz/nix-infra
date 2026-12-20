@@ -23,8 +23,8 @@ Text {
     Process {
         id: read
 
-        // machine-readable: name,class,current,percent,max
-        command: ["brightnessctl", "-m", "-c", "backlight", "info"]
+        // `brightness` (session.nix) prints name,class,current,percent,max
+        command: ["brightness"]
         stdout: StdioCollector {
             id: out
 
@@ -46,7 +46,7 @@ Text {
     WheelArea {
         anchors.fill: parent
         onStepped: steps => {
-            Quickshell.execDetached(["brightnessctl", "-c", "backlight", "set", Math.abs(steps) * 5 + (steps > 0 ? "%+" : "%-")]);
+            Quickshell.execDetached(["brightness", "set", Math.abs(steps) * 5 + (steps > 0 ? "%+" : "%-")]);
             root.refresh();
         }
     }

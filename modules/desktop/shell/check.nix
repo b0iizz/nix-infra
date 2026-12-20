@@ -256,7 +256,8 @@
             keepassxcStays = !(unit (host [ "keepassxc" ]) "keepassxc").restartIfChanged;
             binds = lib.filter (b: !((niri shell).binds ? ${b})) [
               "Mod+Space"
-              "Mod+Shift+L"
+              "Mod+Alt+L"
+              "Ctrl+Alt+Delete"
             ];
             noStartup = (niri shell).spawn-at-startup ++ (niri shell).spawn-sh-at-startup;
           };

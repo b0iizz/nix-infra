@@ -1,6 +1,6 @@
 # Lock screen, part of the `desktop` aspect: the `LockScreen` overlay, its
 # PAM services (the reader's while fprintd is on), a "Lock" power action, the
-# Mod+Shift+L bind and the lock before every sleep (the user unit
+# Mod+Alt+L bind and the lock before every sleep (the user unit
 # `lock-before-sleep`). Idle locking is power/idle.nix.
 { self, lib, ... }:
 {
@@ -36,7 +36,7 @@
 
       desktop.overlays.LockScreen.qml = ./LockScreen.qml;
 
-      wrappers.niri.settings.binds."Mod+Shift+L".spawn = lock;
+      wrappers.niri.settings.binds."Mod+Alt+L" = self.lib.niriSpawn "Lock" lock;
 
       systemd.user.services.lock-before-sleep = self.lib.sessionService (lib.getExe lockBeforeSleep);
 

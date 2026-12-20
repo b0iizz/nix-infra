@@ -43,16 +43,31 @@
         props.allow-when-locked = true;
         content.spawn-sh = cmd;
       };
-      focusMove = key: dir: {
-        "Mod+${key}"."focus-column-${dir}" = noArgs;
-        "Mod+Ctrl+${key}"."move-column-${dir}" = noArgs;
-      };
+      # actions without arguments, by key
+      plain = lib.mapAttrs (_: action: { ${action} = noArgs; });
+      # one modifier per verb: Mod focuses, +Ctrl moves, +Shift is the monitor
+      direction =
+        dir: keys: focus: move:
+        lib.mergeAttrsList (
+          map (
+            k:
+            plain {
+              "Mod+${k}" = focus;
+              "Mod+Ctrl+${k}" = move;
+              "Mod+Shift+${k}" = "focus-monitor-${dir}";
+              "Mod+Shift+Ctrl+${k}" = "move-column-to-monitor-${dir}";
+            }
+          ) keys
+        );
       workspace = n: {
         "Mod+${toString n}".focus-workspace = n;
         "Mod+Ctrl+${toString n}".move-column-to-workspace = n;
       };
-      # actions without arguments, by key
-      plain = lib.mapAttrs (_: action: { ${action} = noArgs; });
+      # a mouse wheel turns many notches at once
+      wheel = action: _: {
+        props.cooldown-ms = 150;
+        content.${action} = noArgs;
+      };
     in
     {
       imports = [
@@ -99,87 +114,121 @@
           };
         };
 
+        # niri's default scheme (its resources/default-config.kdl), which its
+        # hotkey overlay lists; keys of US punctuation are where they sit on the
+        # German layout. Mod+Space (launcher), Mod+Alt+L (lock) and
+        # Ctrl+Alt+Delete (power menu) are bound by those features.
         binds =
-          plain {
+          direction "left" [ "Left" "H" ] "focus-column-left" "move-column-left"
+          // direction "right" [ "Right" "L" ] "focus-column-right" "move-column-right"
+          // direction "down" [
+            "Down"
+            "J"
+          ] "focus-window-or-workspace-down" "move-window-down-or-to-workspace-down"
+          // direction "up" [ "Up" "K" ] "focus-window-or-workspace-up" "move-window-up-or-to-workspace-up"
+          // lib.mergeAttrsList (map workspace (lib.range 1 9))
+          // plain {
+            "Mod+Shift+Numbersign" = "show-hotkey-overlay";
+            "Mod+O" = "toggle-overview";
             "Mod+Q" = "close-window";
             "Mod+Shift+E" = "quit";
-            "Ctrl+Alt+Delete" = "quit";
             "Mod+Shift+P" = "power-off-monitors";
-
-            "Mod+O" = "toggle-overview";
-            "Mod+Shift+Numbersign" = "show-hotkey-overlay";
-
-            "Mod+Down" = "focus-window-or-workspace-down";
-            "Mod+J" = "focus-window-or-workspace-down";
-            "Mod+Up" = "focus-window-or-workspace-up";
-            "Mod+K" = "focus-window-or-workspace-up";
-            "Mod+Ctrl+Down" = "move-window-down-or-to-workspace-down";
-            "Mod+Ctrl+J" = "move-window-down-or-to-workspace-down";
-            "Mod+Ctrl+Up" = "move-window-up-or-to-workspace-up";
-            "Mod+Ctrl+K" = "move-window-up-or-to-workspace-up";
 
             "Mod+Home" = "focus-column-first";
             "Mod+End" = "focus-column-last";
+            "Mod+Ctrl+Home" = "move-column-to-first";
+            "Mod+Ctrl+End" = "move-column-to-last";
 
-            # Mod+Shift+L is the lock's, Mod+Space the launcher's (their own modules)
-            "Mod+Shift+Left" = "focus-monitor-left";
-            "Mod+Shift+H" = "focus-monitor-left";
-            "Mod+Shift+Right" = "focus-monitor-right";
-            "Mod+Shift+Down" = "focus-monitor-down";
-            "Mod+Shift+J" = "focus-monitor-down";
-            "Mod+Shift+Up" = "focus-monitor-up";
-            "Mod+Shift+K" = "focus-monitor-up";
-            "Mod+Ctrl+Shift+Left" = "move-column-to-monitor-left";
-            "Mod+Ctrl+Shift+H" = "move-column-to-monitor-left";
-            "Mod+Ctrl+Shift+Right" = "move-column-to-monitor-right";
-            "Mod+Ctrl+Shift+L" = "move-column-to-monitor-right";
-
+            # workspaces: +Ctrl takes the column along, +Shift the workspace itself
             "Mod+U" = "focus-workspace-down";
             "Mod+I" = "focus-workspace-up";
             "Mod+Page_Down" = "focus-workspace-down";
             "Mod+Page_Up" = "focus-workspace-up";
             "Mod+Ctrl+U" = "move-column-to-workspace-down";
             "Mod+Ctrl+I" = "move-column-to-workspace-up";
+            "Mod+Ctrl+Page_Down" = "move-column-to-workspace-down";
+            "Mod+Ctrl+Page_Up" = "move-column-to-workspace-up";
+            "Mod+Shift+U" = "move-workspace-down";
+            "Mod+Shift+I" = "move-workspace-up";
+            "Mod+Shift+Page_Down" = "move-workspace-down";
+            "Mod+Shift+Page_Up" = "move-workspace-up";
+            "Mod+Tab" = "focus-workspace-previous";
 
+            # windows in columns: ü and + are US [ and ]
+            "Mod+Udiaeresis" = "consume-or-expel-window-left";
+            "Mod+Plus" = "consume-or-expel-window-right";
             "Mod+Comma" = "consume-window-into-column";
             "Mod+Period" = "expel-window-from-column";
             "Mod+W" = "toggle-column-tabbed-display";
 
+            # sizes: R steps through presets, F fills
             "Mod+R" = "switch-preset-column-width";
-            "Mod+Shift+R" = "switch-preset-window-height";
+            "Mod+Shift+R" = "switch-preset-column-width-back";
+            "Mod+Ctrl+Shift+R" = "switch-preset-window-height";
+            "Mod+Ctrl+R" = "reset-window-height";
             "Mod+F" = "maximize-column";
             "Mod+Shift+F" = "fullscreen-window";
+            "Mod+Ctrl+F" = "expand-column-to-available-width";
+            "Mod+M" = "maximize-window-to-edges";
             "Mod+C" = "center-column";
+            "Mod+Ctrl+C" = "center-visible-columns";
+
+            "Mod+V" = "toggle-window-floating";
+            "Mod+Shift+V" = "switch-focus-between-floating-and-tiling";
 
             "Print" = "screenshot";
             "Ctrl+Print" = "screenshot-screen";
             "Alt+Print" = "screenshot-window";
           }
           // {
-            "Mod+T".spawn = lib.getExe (self.wrappers.alacritty.wrap { inherit pkgs; });
+            "Mod+T" = self.lib.niriSpawn "Terminal" [
+              (lib.getExe (self.wrappers.alacritty.wrap { inherit pkgs; }))
+            ];
             # by name: the librewolf role installs the host's build, with its extensions
-            "Mod+D".spawn = "librewolf";
+            "Mod+D" = self.lib.niriSpawn "Browser" [ "librewolf" ];
+
+            # ß and ´ are US - and =
             "Mod+Ssharp".set-column-width = "-10%";
             "Mod+Dead_Acute".set-column-width = "+10%";
+            "Mod+Shift+Ssharp".set-window-height = "-10%";
+            "Mod+Shift+Dead_Acute".set-window-height = "+10%";
+
+            # hands every key to a VM or remote desktop; this bind itself always works
+            "Mod+Escape" = _: {
+              props.allow-inhibiting = false;
+              content.toggle-keyboard-shortcuts-inhibit = noArgs;
+            };
+
+            "Mod+WheelScrollDown" = wheel "focus-workspace-down";
+            "Mod+WheelScrollUp" = wheel "focus-workspace-up";
+            "Mod+Ctrl+WheelScrollDown" = wheel "move-column-to-workspace-down";
+            "Mod+Ctrl+WheelScrollUp" = wheel "move-column-to-workspace-up";
+            "Mod+Shift+WheelScrollDown".focus-column-right = noArgs;
+            "Mod+Shift+WheelScrollUp".focus-column-left = noArgs;
+            "Mod+Ctrl+Shift+WheelScrollDown".move-column-right = noArgs;
+            "Mod+Ctrl+Shift+WheelScrollUp".move-column-left = noArgs;
 
             "XF86AudioRaiseVolume" = locked "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+";
             "XF86AudioLowerVolume" = locked "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-";
             "XF86AudioMute" = locked "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle";
             "XF86AudioMicMute" = locked "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle";
-            "XF86MonBrightnessUp" = locked "brightnessctl -e4 -n2 set 5%+";
-            "XF86MonBrightnessDown" = locked "brightnessctl -e4 -n2 set 5%-";
+            # `brightness`: modules/desktop/session/session.nix
+            "XF86MonBrightnessUp" = locked "brightness set 5%+";
+            "XF86MonBrightnessDown" = locked "brightness set 5%-";
             "XF86AudioPlay" = locked "playerctl play-pause";
             "XF86AudioStop" = locked "playerctl stop";
             "XF86AudioNext" = locked "playerctl next";
             "XF86AudioPrev" = locked "playerctl previous";
-          }
-          // focusMove "H" "left"
-          // focusMove "Left" "left"
-          // focusMove "L" "right"
-          // focusMove "Right" "right"
-          // lib.foldl' lib.mergeAttrs { } (map workspace (lib.range 1 9));
+          };
       };
     };
+
+  # a bind that spawns argv, shown in niri's hotkey overlay under `title`
+  # instead of argv's first word (a store path, or just "quickshell")
+  flake.lib.niriSpawn = title: argv: _: {
+    props.hotkey-overlay-title = title;
+    content.spawn = argv;
+  };
 
   perSystem =
     { config, ... }:
@@ -199,7 +248,7 @@
   # wrapper is installed through `.install`, so `wrappers.niri` is the wrapper
   # module itself, and features add to its settings directly:
   #
-  #   wrappers.niri.settings.binds."Mod+Space".spawn = [ "quickshell" ... ];
+  #   wrappers.niri.settings.binds."Mod+Space" = self.lib.niriSpawn "Launcher" [ "quickshell" ... ];
   #   wrappers.niri.settings.outputs.eDP-1.scale = 1.5;   # the greeter takes the scale too
   #
   # `programs.niri` installs it (so `wrappers.niri.enable` stays off), the

@@ -13,9 +13,17 @@
       # volumes and default devices, or they reset on every boot
       persist.home.directories = [ ".local/state/wireplumber" ];
 
-      # the compositor's key binds call wpctl, brightnessctl and playerctl
+      # the compositor's key binds call wpctl, brightness and playerctl
       environment.systemPackages = with pkgs; [
         brightnessctl
+        # `brightness [brightnessctl args]`, used by the keys and the bar: steps
+        # on a perceived scale (-e2) that stop at raw 1, since 0 turns the
+        # backlight off
+        (writeShellApplication {
+          name = "brightness";
+          runtimeInputs = [ brightnessctl ];
+          text = ''exec brightnessctl -c backlight -m -e2 -n1 "$@"'';
+        })
         playerctl
         wireplumber
         # icons, and the cursors of `xdg.icons.fallbackCursorThemes` (the greeter's too)

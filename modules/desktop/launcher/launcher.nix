@@ -8,7 +8,9 @@
   flake.modules.nixos.desktop = {
     key = "modules/desktop/launcher/launcher.nix";
 
-    wrappers.niri.settings.binds."Mod+Space".spawn = self.lib.quickshellIpc "launcher" "toggle";
+    wrappers.niri.settings.binds."Mod+Space" = self.lib.niriSpawn "Launcher" (
+      self.lib.quickshellIpc "launcher" "toggle"
+    );
     xdg.terminal-exec.enable = true;
   };
 
@@ -17,13 +19,13 @@
       shell = h.shell.xdg.terminal-exec.enable;
       alacritty = h.full.xdg.terminal-exec.settings.default;
       data = (h.quickshell h.full).data ? terminal;
-      bind = (h.niri h.shell).binds."Mod+Space";
+      bind = (h.niri h.shell).binds."Mod+Space" null;
     };
     expected = {
       shell = true;
       alacritty = [ "Alacritty.desktop" ];
       data = false;
-      bind.spawn = self.lib.quickshellIpc "launcher" "toggle";
+      bind = self.lib.niriSpawn "Launcher" (self.lib.quickshellIpc "launcher" "toggle") null;
     };
   };
 }

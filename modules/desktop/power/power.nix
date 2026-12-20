@@ -5,7 +5,8 @@
 # (`boot.resumeDevice`, which the disko layouts set for hibernation swap), and
 # log out.
 # Every action is a launcher entry, and the same list is the menu that
-# `quickshell ipc call powermenu toggle` opens and the bar button toggles.
+# `quickshell ipc call powermenu toggle` opens and the bar button and
+# Ctrl+Alt+Delete toggle.
 { self, lib, ... }:
 {
   flake.modules.nixos.desktop =
@@ -88,6 +89,9 @@
         };
 
       desktop.overlays.PowerMenu.qml = ./PowerMenu.qml;
+      wrappers.niri.settings.binds."Ctrl+Alt+Delete" = self.lib.niriSpawn "Power menu" (
+        self.lib.quickshellIpc "powermenu" "toggle"
+      );
       desktop.data.powerActions = map (a: { inherit (a) name exec confirm; }) actions;
 
       desktop.bar.items.PowerButton = {

@@ -320,6 +320,14 @@ in
       #   extensions = [ (pkgs.fetchFirefoxAddon { ... }) ];
       # uBlock Origin needs no entry: LibreWolf's policies.json installs it.
       extensions = [ ];
+      # LibreWolf's resistFingerprinting makes every page see a light color
+      # scheme. The same protections through fingerprintingProtection, all but
+      # that one, so pages follow `theme.polarity` (content-theme above).
+      extraPrefs = ''
+        defaultPref("privacy.resistFingerprinting", false);
+        defaultPref("privacy.fingerprintingProtection", true);
+        defaultPref("privacy.fingerprintingProtection.overrides", "+AllTargets,-CSSPrefersColorScheme");
+      '';
       # the profile is in ~/.config/librewolf (XDG), ~/.librewolf stays empty
       persist.directories = [ ".config/librewolf" ];
     };
