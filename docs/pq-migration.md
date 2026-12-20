@@ -4,7 +4,7 @@ Goal: nothing an attacker can record today (this public repo, its git history,
 WireGuard traffic, SSH and TLS sessions) becomes readable once quantum computers
 exist, and every secret gets a new value. Delete this file once phase 5 is done.
 
-Status: phase 0 done, phase 1 item 1 done.
+Status: phases 0 and 1 done; phase 2 is next.
 
 ## Why
 
@@ -70,30 +70,38 @@ passed.
 
 ## Phase 1: code (only public material)
 
-1. [x] `pkgs.age` (age-plugin-pq) in `age.rekey.agePlugins`, the dev shell and
-       the `host-keys` CLI; the master comment in `modules/secrets.nix` says how to
-       make a post-quantum pair.
-2. [ ] Host age key: a second part of `hostkey` in `modules/registry.nix`
-       (public key `modules/hosts/<h>/host-age.pub`, private key
-       `secrets/host-keys/<h>-age.age`, the half-pair check); `host-keys
-generate|rotate|deploy|verify|export|show|pub` handle it, deploying
-       `/etc/ssh/age_host_pq_key` (0400 root, checked with `age-keygen -y` before
-       the `mv`); `provision commit` adds it to `$extra`; `hostPubkey` becomes the
-       age key; `identityPaths` lists the age key, then the SSH key, until phase 5
-       (agenix skips a missing identity).
-3. [ ] WireGuard PSKs in `modules/wireguard.nix`: one secret per network and
-       host pair, `wireguard-psk-<net>-<a>-<b>` with the names sorted, from `wg
-genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
-       both peers. The `edge` one matters most: it carries nas traffic as plain
-       HTTP after phoebe ends TLS.
-4. [ ] `checks.secrets-pq`: every `secrets/**/*.age` (armored ones decoded)
-       holds only `mlkem768x25519` and `*-grease` stanzas, `secrets/master-old`
-       excepted. Make it fail once on purpose. It fails until phase 3, so keep it
-       out of `nix flake check` until then.
-5. [ ] SSH `KexAlgorithms` limited to `mlkem768x25519-sha256` and
-       `sntrup761x25519-sha512`, on servers and clients.
-6. [ ] Checks: `vm-test-prometheus` (provision ships the age key, `/run/agenix`
-       fills), `host-keys`, `lib`, `nix flake check`, `treefmt`.
+Done. What exists now:
+
+- `pkgs.age` (age-plugin-pq) in `age.rekey.agePlugins`, the dev shell and the
+  `host-keys` CLI; the master comment in `modules/secrets.nix` says how to make
+  a post-quantum pair.
+- A second host key, the age key: `hostkey.agePublicKeyFile`
+  (`modules/hosts/<h>/host-age.pub`) and `agePrivateKeyFile`
+  (`secrets/host-keys/<h>-age.age`) in `modules/registry.nix`, in the half-pair
+  check. `hostPubkey` is the age key once `host-age.pub` exists, the ssh key
+  before. `identityPaths` lists `/etc/ssh/age_host_pq_key`, then the ssh key.
+- `host-keys`: `generate` makes the keys a host lacks, skipping the age key
+  while the master is classical; `rotate --only ssh|age`; `deploy` installs
+  both (the age pair checked locally, the host has no `age-keygen`) with the
+  age key's `.pub` next to it; `verify` compares that `.pub`; `export` writes
+  both; `show`/`pub --age`; `list` has an AGE column. Any age key generation
+  refuses a master that is not all `age1pq1`.
+- `provision`: `plan` shows the age key, `commit` chowns it.
+- `wireguard.presharedKeys` (default false): a generated PSK per pair of peers,
+  `wireguard-psk-<net>-<a>-<b>`, one file rekeyed onto both. Off because
+  agenix-rekey fails a build whose generated file is missing.
+- `checks.secrets-pq`: once every master `.pub` is `age1pq1`, fails on any
+  stanza in `secrets/**/*.age` (armored ones decoded, `master-old/` skipped)
+  other than `mlkem768x25519` and grease, or a file without one.
+- Dropped: restricting SSH `KexAlgorithms`. A downgrade needs a forged host key
+  signature, impossible today, and OpenSSH to OpenSSH already negotiates
+  ML-KEM; the restriction would only break the nas mount (copyparty's SFTP is
+  paramiko 5.0.0: curve25519 at best).
+- Tested: `vm-test-prometheus` installs a throwaway age key through `provision`
+  and, after the wiping reboot, agenix decrypts a post-quantum test secret with
+  it. `host-keys` and the PSK wiring were exercised on a scratch copy with a
+  throwaway post-quantum master; `checks.secrets-pq` failed on today's
+  ciphertext there and passed on post-quantum files.
 
 ## Phase 2: new keys (local, not pushed)
 
@@ -101,9 +109,14 @@ genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
    identity: `secrets/master/fido2-pq-identity.hmac` + `fido2-pq.pub`, and the
    same for the backup. The `.pub` holds the `(pq safe)` key.
 2. In the same commit, `git mv secrets/master/fido2* secrets/master-old/`:
-   otherwise every encryption fails on mixed recipients.
-3. `host-keys generate --all`: host age keys, encrypted to the new master.
-4. `host-keys deploy` per host. Until phase 4 the hosts ignore the file.
+   otherwise every encryption fails on mixed recipients. From here on
+   `checks.secrets-pq` fails until phase 3 is done: do not push.
+3. Re-encrypt the ssh host keys (`secrets/host-keys/<h>.age`, armored) to the
+   new master as in phase 3 step 2: `host-keys deploy` and `export` decrypt
+   them too.
+4. `host-keys generate --all`: host age keys, encrypted to the new master.
+5. `host-keys deploy` per host, then `host-keys verify`. Until phase 4 the
+   hosts ignore the file.
 
 ## Phase 3: rotate (local, not pushed)
 
@@ -112,9 +125,10 @@ genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
    armored ones (`host-keys/`, `public-proxy/`):
    `rage -d -i secrets/master-old/fido2-identity.hmac F.age > F.plain`, then
    `rage -e -r "$(cat secrets/master/fido2-pq.pub)" -r "$(cat secrets/master/fido2-pq-backup.pub)" -o F.new F.plain && mv F.new F.age && shred -u F.plain`.
-3. `git rm` every generated file not kept (with the `.pub` files of the
-   WireGuard and sftp keys), then `agenix generate` recreates them and makes
-   the PSKs.
+3. Set `wireguard.presharedKeys` to true (its default in
+   `modules/wireguard.nix`). `git rm` every generated file not kept (with the
+   `.pub` files of the WireGuard and sftp keys), then `agenix generate`
+   recreates them and makes the PSKs.
 4. `git rm -r secrets/rekeyed/*`, then `agenix rekey -a`.
 5. Build every host's `system.build.toplevel` (new rekeyed paths), then
    `nix flake check`; `checks.secrets-pq` passes.
@@ -136,7 +150,9 @@ genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
 1. Push only now.
 2. Drop the SSH key from `identityPaths`, deploy.
 3. `git rm -r secrets/master-old`.
-4. Update CLAUDE.md (current state, admin access), the headers of
+4. Drop the `wireguard.presharedKeys` option (always on), and the classical
+   fallback of `hostPubkey`.
+5. Update CLAUDE.md (current state, admin access), the headers of
    `secrets.nix`, `host-keys.nix` and `wireguard.nix`, and the `host-keys`
    help.
 
@@ -161,7 +177,7 @@ genpsk`, one generated file rekeyed onto both hosts, `presharedKeyFile` on
   phase 3 ends, is recorded for good.
 - rewriting history does not help: it is already copied.
 - Out of reach: the university VPN, and clients that only offer classical TLS.
-- copyparty's SFTP server may not offer ML-KEM key exchange: check the
-  `kex: algorithm:` line of `ssh -v`; if classical, keep that traffic in the hub
-  tunnel.
+- copyparty's SFTP server (paramiko) has no post-quantum key exchange: the nas
+  mount is only post-quantum through the hub tunnel's PSK. Keep it on the hub
+  address.
 - Keep the PSKs after WireGuard v2.

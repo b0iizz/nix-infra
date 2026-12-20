@@ -7,8 +7,9 @@
 #
 # The VM runs the host's own roles and modules with a few changes: a small
 # virtual disk and swap, the test backdoor (so the test can run commands), no
-# EFI variables, a throwaway host key and no password secret (that key cannot
-# decrypt it). Everything else, the btrfs layout, LUKS where the host has it,
+# EFI variables, throwaway host keys and no password secret (they cannot
+# decrypt it), plus one test secret for the throwaway post-quantum age key.
+# Everything else, the btrfs layout, LUKS where the host has it,
 # the initrd rollback service and `preservation`, is the host's own.
 #
 # `provision` is the real tool; only what it reaches out to is stood in for:
@@ -30,6 +31,17 @@ in
 {
   perSystem =
     { pkgs, system, ... }:
+    let
+      # A throwaway post-quantum host key and a secret encrypted to it, made at
+      # build time so the VM's system can carry the secret: proves agenix
+      # decrypts with the key provision installs, across the root wipe.
+      pqKey = pkgs.runCommand "vm-test-age-key" { } ''
+        mkdir $out
+        ${pkgs.age}/bin/age-keygen -pq -o $out/age_host_pq_key 2>/dev/null
+        ${pkgs.age}/bin/age-keygen -y $out/age_host_pq_key >$out/age_host_pq_key.pub
+        echo pq-ok | ${pkgs.age}/bin/age -e -R $out/age_host_pq_key.pub -o $out/test.age
+      '';
+    in
     {
       packages = lib.mapAttrs' (
         name: _host:
@@ -41,6 +53,8 @@ in
                   { modulesPath, ... }:
                   {
                     imports = [ "${modulesPath}/testing/test-instrumentation.nix" ];
+
+                    age.secrets.vm-test-pq.file = "${pqKey}/test.age";
 
                     disko.devices.disk.root.device = lib.mkForce "/dev/vda";
                     disko-layouts.ramBytes = lib.mkForce (512 * 1024 * 1024);
@@ -85,6 +99,7 @@ in
                           ${name} = {
                             age = "/host.age";
                             pub = "/host.pub";
+                            agePub = "/host-age.pub";
                             facter = "/facter.json";
                             method = "local";
                           };
@@ -112,6 +127,7 @@ in
                 while [ $# -gt 0 ]; do
                   case $1 in
                     --extra-files) (cd "$2" && find . | sort) >/tmp/sent-files; shift ;;
+                    --chown) echo "$2 $3" >>/tmp/sent-chown; shift 2 ;;
                     --disk-encryption-keys) cp "$3" /tmp/sent-luks-key; shift 2 ;;
                   esac
                   shift
@@ -165,20 +181,25 @@ in
               installer.wait_for_unit("multi-user.target")
               installer.succeed("udevadm settle")
 
-              # a throwaway host key, and the files `provision` checks for in the repository
+              # throwaway host keys, and the files `provision` checks for in the repository
               installer.succeed(
                   "mkdir -p /tmp/key /tmp/flake",
                   '${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C "" -f /tmp/key/ssh_host_ed25519_key',
+                  "install -m 400 ${pqKey}/age_host_pq_key /tmp/key/",
+                  "install -m 644 ${pqKey}/age_host_pq_key.pub /tmp/key/",
                   "cp /tmp/key/ssh_host_ed25519_key.pub /tmp/flake/host.pub",
+                  "cp /tmp/key/age_host_pq_key.pub /tmp/flake/host-age.pub",
                   "touch /tmp/flake/host.age /tmp/flake/facter.json",
               )
               key = installer.succeed("cat /tmp/key/ssh_host_ed25519_key.pub")
               commit = "printf '%s\\n' ${passphrase} ${passphrase} | FLAKE_ROOT=/tmp/flake provision commit ${name} --yes"
 
-              with subtest("a remote commit sends the host key and nothing else"):
+              with subtest("a remote commit sends the host keys and nothing else"):
                   installer.succeed(f"{commit} --target root@192.0.2.1 >&2")
                   sent = installer.succeed("cat /tmp/sent-files").split()
-                  assert sent == [".", "./etc", "./etc/ssh", "./etc/ssh/ssh_host_ed25519_key", "./etc/ssh/ssh_host_ed25519_key.pub"], sent
+                  assert sent == [".", "./etc", "./etc/ssh", "./etc/ssh/age_host_pq_key", "./etc/ssh/age_host_pq_key.pub", "./etc/ssh/ssh_host_ed25519_key", "./etc/ssh/ssh_host_ed25519_key.pub"], sent
+                  chown = installer.succeed("cat /tmp/sent-chown").splitlines()
+                  assert "/etc/ssh/age_host_pq_key 0:0" in chown, chown
                   ${ifLuks ''installer.succeed("test \"$(cat /tmp/sent-luks-key)\" = ${passphrase}")''}
 
               with subtest("a local commit formats, installs and keeps no passphrase"):
@@ -225,6 +246,10 @@ in
                     if luks.enable then "/dev/mapper/system-root" else "/dev/disk/by-partlabel/disk-root-root"
                   } /top")
                   target.succeed("test \"$(cat /top/old_roots/*${home}/gone)\" = gone")
+
+              with subtest("agenix decrypts with the post-quantum host key"):
+                  target.succeed("test \"$(stat -c %a:%U /etc/ssh/age_host_pq_key)\" = 400:root")
+                  target.succeed("test \"$(cat /run/agenix/vm-test-pq)\" = pq-ok")
             '';
           }
         )

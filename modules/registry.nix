@@ -105,6 +105,31 @@ let
             default = rcfg.hostKeysDir + "/${name}.age";
           };
 
+          # The host's post-quantum age identity (`age-keygen -pq`): what agenix
+          # decrypts with once it exists; the ssh key above is for sshd only.
+          agePublicKeyFile = mkOption {
+            type = types.nullOr types.path;
+            readOnly = true;
+            default =
+              if builtins.pathExists (config.path + "/host-age.pub") then config.path + "/host-age.pub" else null;
+            description = "`<path>/host-age.pub` if it exists (written by `host-keys generate`).";
+          };
+
+          agePublicKey = mkOption {
+            type = types.nullOr types.str;
+            readOnly = true;
+            default =
+              if config.hostkey.agePublicKeyFile != null then
+                fileContents config.hostkey.agePublicKeyFile
+              else
+                null;
+          };
+
+          agePrivateKeyFile = mkOption {
+            type = types.path;
+            default = rcfg.hostKeysDir + "/${name}-age.age";
+          };
+
         };
 
         deploy = {
