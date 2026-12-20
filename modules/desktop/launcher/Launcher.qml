@@ -9,9 +9,11 @@
 // them), which runs the terminal the terminal's role sets.
 //
 // Typing a formula (`2 * (3 + 4)`, `sqrt(2) ^ 10`) adds its result on top;
-// Enter copies it.
+// Enter copies it. Rows show the application's icon (the icon theme is
+// Shell.qml's pragma), or a tile with the first letter.
 import QtQuick
 import Quickshell
+import Quickshell.Widgets
 import ShellData
 
 Menu {
@@ -124,6 +126,7 @@ Menu {
     function entries() {
         const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay).map(e => ({
                     name: e.name,
+                    icon: e.icon,
                     search: [e.name, e.genericName, ...e.keywords].join(" ").toLowerCase(),
                     run: () => e.runInTerminal ? Quickshell.execDetached({
                             command: ["xdg-terminal-exec", ...e.command],
@@ -221,17 +224,45 @@ Menu {
                     required property int index
                     readonly property bool selected: index === list.current
 
+                    readonly property string icon: modelData.icon ? Quickshell.iconPath(modelData.icon, true) : ""
+
                     width: column.width
-                    height: label.implicitHeight + 12
+                    height: Math.max(label.implicitHeight, 24) + 12
                     radius: Theme.radius / 2
                     color: selected ? Theme.base02 : "transparent"
+
+                    // the application's icon, or its first letter on a tile
+                    IconImage {
+                        id: image
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 8
+                        implicitSize: 24
+                        visible: row.icon !== ""
+                        source: row.icon
+                    }
+
+                    Rectangle {
+                        anchors.fill: image
+                        visible: row.icon === ""
+                        radius: Theme.radius / 2
+                        color: Theme.base01
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: row.modelData.result ? "=" : row.modelData.name.charAt(0).toUpperCase()
+                            color: Theme.base04
+                            font.family: Theme.fontSansSerif
+                            font.pointSize: Theme.sizePopups
+                        }
+                    }
 
                     Text {
                         id: label
 
                         anchors.verticalCenter: parent.verticalCenter
-                        x: 8
-                        width: parent.width - 16
+                        x: image.x + image.width + 10
+                        width: parent.width - x - 8
                         elide: Text.ElideRight
                         text: row.selected && row.modelData.name === list.armed ? row.modelData.name + ": Enter again" : row.modelData.name
                         color: row.selected ? Theme.base0D : Theme.base05
