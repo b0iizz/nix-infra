@@ -1,7 +1,7 @@
 # Firefly III (personal finance) at flyiii.greb.es, through the gateway phoebe
 # (modules/public-proxy/), on nixpkgs' module with its own nginx and
 # PostgreSQL (SQLite managed about 10 imported transactions a minute on
-# atlas's btrfs). No Data Importer.
+# atlas's btrfs). In German. No Data Importer.
 #
 # One user, the owner, who logs in by e-mail: the address is
 # `services.firefly-iii.settings.SITE_OWNER`, set in nix-private. Firefly has no
@@ -72,6 +72,10 @@
           virtualHost = "flyiii.greb.es";
           settings = {
             APP_KEY_FILE = appKey;
+            # German, with German number and date formats (DEFAULT_LOCALE
+            # "equal"), and the host's time instead of UTC
+            DEFAULT_LANGUAGE = "de_DE";
+            TZ = config.time.timeZone;
             DB_CONNECTION = "pgsql";
             DB_DATABASE = cfg.user;
             DB_USERNAME = cfg.user;
