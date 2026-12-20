@@ -18,7 +18,7 @@ Text {
     verticalAlignment: Text.AlignVCenter
     wrapMode: Text.Wrap
     color: active ? Theme.base0D : Theme.base05
-    font.family: Theme.fontMonospace
+    font.family: Theme.fontSansSerif
     font.pointSize: Theme.sizePopups
 
     Rectangle {

@@ -152,6 +152,7 @@ Menu {
             const sum = value === undefined ? [] : [
                 {
                     name: "= " + value,
+                    result: true,
                     run: () => Quickshell.clipboardText = String(value)
                 }
             ];
@@ -192,7 +193,7 @@ Menu {
                     anchors.margins: 8
                     focus: true
                     color: Theme.base05
-                    font.family: Theme.fontMonospace
+                    font.family: Theme.fontSansSerif
                     font.pointSize: Theme.sizePopups
                     onTextChanged: {
                         list.current = 0;
@@ -234,7 +235,7 @@ Menu {
                         elide: Text.ElideRight
                         text: row.selected && row.modelData.name === list.armed ? row.modelData.name + ": Enter again" : row.modelData.name
                         color: row.selected ? Theme.base0D : Theme.base05
-                        font.family: Theme.fontMonospace
+                        font.family: row.modelData.result ? Theme.fontMonospace : Theme.fontSansSerif
                         font.pointSize: Theme.sizePopups
                     }
                 }

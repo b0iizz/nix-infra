@@ -65,7 +65,7 @@ Scope {
                         wrapMode: Text.Wrap
                         text: flow?.message ?? ""
                         color: Theme.base0D
-                        font.family: Theme.fontMonospace
+                        font.family: Theme.fontSansSerif
                         font.pointSize: Theme.sizePopups
                     }
 
@@ -96,7 +96,7 @@ Scope {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: "Escape to cancel"
                         color: Theme.base03
-                        font.family: Theme.fontMonospace
+                        font.family: Theme.fontSansSerif
                         font.pointSize: Theme.sizePopups
 
                         MouseArea {

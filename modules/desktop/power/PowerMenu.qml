@@ -32,7 +32,7 @@ Menu {
                 text: armed ? modelData.name + ": click again" : modelData.name
                 verticalAlignment: Text.AlignVCenter
                 color: armed ? Theme.base08 : Theme.base05
-                font.family: Theme.fontMonospace
+                font.family: Theme.fontSansSerif
                 font.pointSize: Theme.sizePopups
 
                 Rectangle {

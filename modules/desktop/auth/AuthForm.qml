@@ -40,7 +40,7 @@ Column {
 
                 text: modelData
                 color: modelData === form.user ? Theme.base0D : Theme.base04
-                font.family: Theme.fontMonospace
+                font.family: Theme.fontSansSerif
                 font.pointSize: Theme.sizeDesktop
 
                 MouseArea {
@@ -84,7 +84,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         text: form.message
         color: form.isError ? Theme.base08 : Theme.base05
-        font.family: Theme.fontMonospace
+        font.family: Theme.fontSansSerif
         font.pointSize: Theme.sizePopups
     }
 
@@ -92,7 +92,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         text: form.hint
         color: Theme.base03
-        font.family: Theme.fontMonospace
+        font.family: Theme.fontSansSerif
         font.pointSize: Theme.sizePopups
     }
 }

@@ -75,7 +75,7 @@ Menu {
             visible: grid.count === 0
             text: "No images in " + root.expand(root.directory)
             color: Theme.base04
-            font.family: Theme.fontMonospace
+            font.family: Theme.fontSansSerif
             font.pointSize: Theme.sizePopups
         }
     }

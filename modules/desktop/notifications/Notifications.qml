@@ -55,7 +55,7 @@ Scope {
                         readonly property bool critical: modelData.urgency === NotificationUrgency.Critical
 
                         width: column.width
-                        height: content.implicitHeight + 16
+                        height: content.implicitHeight + 2 * Theme.pad
                         radius: Theme.radius
                         color: Qt.alpha(Theme.base00, Theme.opacityPopups)
                         border.color: critical ? Theme.base08 : Theme.base02
@@ -107,17 +107,28 @@ Scope {
                                 left: parent.left
                                 right: parent.right
                                 top: parent.top
-                                margins: 8
+                                margins: Theme.pad
                             }
                             spacing: 2
 
                             Text {
                                 width: parent.width
-                                text: popup.modelData.appName ? popup.modelData.appName + ": " + popup.modelData.summary : popup.modelData.summary
+                                visible: text !== ""
+                                text: popup.modelData.appName
                                 elide: Text.ElideRight
-                                color: Theme.base0D
-                                font.family: Theme.fontMonospace
+                                color: Theme.base04
+                                font.family: Theme.fontSansSerif
+                                font.pointSize: Theme.sizePopups - 1
+                            }
+
+                            Text {
+                                width: parent.width
+                                text: popup.modelData.summary
+                                elide: Text.ElideRight
+                                color: popup.critical ? Theme.base08 : Theme.base0D
+                                font.family: Theme.fontSansSerif
                                 font.pointSize: Theme.sizePopups
+                                font.weight: Font.DemiBold
                             }
 
                             Text {
@@ -128,7 +139,7 @@ Scope {
                                 maximumLineCount: 4
                                 elide: Text.ElideRight
                                 color: Theme.base05
-                                font.family: Theme.fontMonospace
+                                font.family: Theme.fontSansSerif
                                 font.pointSize: Theme.sizePopups
                             }
                         }
