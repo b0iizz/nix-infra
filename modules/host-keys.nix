@@ -614,5 +614,96 @@ in
           expected = [ ];
         };
       };
+
+      # The tool against a scratch repo: a plain post-quantum age key as the
+      # master, host `h` (keys made here) and `n` (none) reached as `good`. The
+      # ssh stub runs the remote command here with /etc/ssh as $ETC, and logs
+      # the pinned known_hosts line and which key arrived.
+      checks.host-keys-cli =
+        let
+          stubbed = host-keys.withRuntimeInputs [
+            (pkgs.writeShellScriptBin "nix" ''
+              host() { echo "\"$1\":{\"age\":\"/secrets/host-keys/$1.age\",\"pub\":\"/hosts/$1/host.pub\",\"ageKey\":\"/secrets/host-keys/$1-age.age\",\"agePub\":\"/hosts/$1/host-age.pub\",\"targets\":[\"good\"],\"user\":\"root\",\"sshOpts\":[]}"; }
+              echo "{$(host h),$(host n)}"
+            '')
+            (pkgs.writeShellScriptBin "ssh" ''
+              cmd=''${*: -1}
+              if [ "$cmd" = true ]; then # pick_dest's login
+                for a in "$@"; do
+                  case $a in UserKnownHostsFile=*) cat "''${a#*=}" >"$PROBES.kh" ;; esac
+                done
+                exit 0
+              fi
+              case $cmd in *age_host_pq_key*) echo age ;; *) echo ssh ;; esac >>"$PROBES"
+              eval "''${cmd//\/etc\/ssh/$ETC}"
+            '')
+          ];
+        in
+        pkgs.runCommand "check-host-keys-cli"
+          {
+            nativeBuildInputs = [
+              pkgs.age
+              pkgs.rage
+              pkgs.openssh
+              pkgs.gitMinimal
+            ];
+          }
+          ''
+            export FLAKE_ROOT=$PWD XDG_RUNTIME_DIR=$TMPDIR PROBES=$PWD/probes ETC=$PWD/etc HOME=$TMPDIR
+            export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
+            hk=${stubbed}/bin/host-keys
+            git init -q && mkdir -p secrets/master "$ETC"
+            # a plugin identity, as the FIDO2 one is: rage reads no native post-quantum key
+            age-keygen -pq -o native 2>/dev/null
+            age-keygen -y native >secrets/master/t.pub
+            age-plugin-pq -identity -o secrets/master/t-identity.hmac native
+            # the distinct stanza types of an armored age file, grease left out
+            stanzas() { sed '1d;$d' "$1" | base64 -d 2>/dev/null | sed -n '/^---/q;s/^-> \([^ -]*\) .*/\1/p;s/^-> \([^ -]*\)$/\1/p' | sort -u; }
+            pubkey() { rage -d -i secrets/master/t-identity.hmac "$1" >priv && chmod 600 priv && ssh-keygen -y -f priv | cut -d" " -f1,2; }
+            fails() { if "$@"; then echo "should have failed: $*" >&2; exit 1; fi; }
+
+            # generate: post-quantum types, ciphertext to the master only, matching halves
+            $hk generate h
+            [ "$(cut -d" " -f1 hosts/h/host.pub)" = ssh-mldsa44-ed25519 ]
+            grep -q '^age1pq1' hosts/h/host-age.pub
+            [ "$(stanzas secrets/host-keys/h.age)" = mlkem768x25519 ]
+            [ "$(stanzas secrets/host-keys/h-age.age)" = mlkem768x25519 ]
+            [ "$(pubkey secrets/host-keys/h.age)" = "$(cat hosts/h/host.pub)" ]
+            [ "$(rage -d -i secrets/master/t-identity.hmac secrets/host-keys/h-age.age | age-keygen -y)" = "$(cat hosts/h/host-age.pub)" ]
+            fails $hk generate h
+
+            # rotate --deploy: new keys, sent to the machine pinned to the committed key, age first
+            git add -A && git commit -qm keys
+            old=$(cat hosts/h/host.pub)
+            $hk rotate h --deploy --target good
+            [ "$(cat hosts/h/host.pub)" != "$old" ]
+            [ "$(cat "$PROBES.kh")" = "h $old" ]
+            [ "$(tr '\n' ' ' <"$PROBES")" = "age ssh " ]
+            [ "$(cat "$ETC/ssh_host_mldsa44_ed25519_key.pub")" = "$(cat hosts/h/host.pub)" ]
+            [ "$(ssh-keygen -y -f "$ETC/ssh_host_mldsa44_ed25519_key" | cut -d" " -f1,2)" = "$(cat hosts/h/host.pub)" ]
+            [ "$(cat "$ETC/age_host_pq_key.pub")" = "$(cat hosts/h/host-age.pub)" ]
+            [ "$(age-keygen -y "$ETC/age_host_pq_key")" = "$(cat hosts/h/host-age.pub)" ]
+
+            # a public key that is not the private one's: the machine keeps its ssh key
+            git add -A && git commit -qm rotated
+            cp "$ETC/ssh_host_mldsa44_ed25519_key" before
+            ssh-keygen -q -t mldsa44-ed25519 -N "" -C "" -f other
+            cut -d" " -f1,2 other.pub >hosts/h/host.pub
+            fails $hk deploy h --target good
+            cmp before "$ETC/ssh_host_mldsa44_ed25519_key"
+            git checkout -q hosts/h/host.pub
+
+            # half a pair: refused
+            mv hosts/h/host-age.pub aside
+            fails $hk deploy h --target good
+            mv aside hosts/h/host-age.pub
+
+            # a classical master next to the post-quantum one: nothing is written
+            age-keygen 2>/dev/null | age-keygen -y >secrets/master/x.pub
+            fails $hk generate n
+            [ ! -e hosts/n ]
+            [ ! -e secrets/host-keys/n.age ]
+            touch $out
+          '';
     };
 }
