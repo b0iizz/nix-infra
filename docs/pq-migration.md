@@ -112,8 +112,10 @@ Done. What exists now:
 1. `age-plugin-fido2-hmac -g -pq` on each token, answering y to a separate
    identity: `secrets/master/fido2-pq-identity.hmac` + `fido2-pq.pub`, and the
    same for the backup. The `.pub` holds the `(pq safe)` key.
-2. In the same commit, `git mv secrets/master/fido2* secrets/master-old/`:
-   otherwise every encryption fails on mixed recipients. From here on
+2. In the same commit, move the old pairs out (named one by one: `fido2*` would
+   take the new pairs too):
+   `git mv secrets/master/{fido2,fido2-backup}{-identity.hmac,.pub} secrets/master-old/`.
+   Otherwise every encryption fails on mixed recipients. From here on
    `checks.secrets-pq` fails until phase 3 is done: do not push.
    `nix flake check --no-build` does not build it and stays green, so before
    any push until phase 5 run `nix build .#checks.x86_64-linux.secrets-pq`.
@@ -143,6 +145,12 @@ Done. What exists now:
 
 ## Phase 4: deploy
 
+0. Jellyfin's `admin` password first: the setup script logs in with the file,
+   so Jellyfin must have the new password before atlas gets the new file
+   (`modules/roles/jellyfin-setup.sh`, ponytail note). Sign in on the LAN as
+   `admin` with the old one (`cat /run/agenix/jellyfin-atlas-admin` on atlas),
+   set the new one (decrypted from `secrets/generated/jellyfin-atlas-admin.age`)
+   under Profile, Password.
 1. atlas and phoebe back to back (the PSK changes on both ends; nas and the hub
    are down in between): `deploy test atlas`, check `/run/agenix` and
    `journalctl -b | grep agenix`, then `deploy switch atlas`,
