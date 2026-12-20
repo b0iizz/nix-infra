@@ -386,7 +386,7 @@ in
       # Target picking: `deploy plan` against stub nix and ssh, where only
       # `good` takes a login. Then the age key check before activating: the
       # machine's age key is $HOST_AGE.
-      checks.deploy-targets =
+      checks.deploy =
         let
           stubbed = deploy.withRuntimeInputs [
             (pkgs.writeShellScriptBin "nix" ''
@@ -417,7 +417,7 @@ in
             '')
           ];
         in
-        pkgs.runCommand "check-deploy-targets" { } ''
+        pkgs.runCommand "check-deploy" { } ''
           export FLAKE_ROOT=$PWD XDG_RUNTIME_DIR=$TMPDIR PROBES=$PWD/probes
           echo "ssh-ed25519 AAAA" >h.pub
           probes() { rm -f "$PROBES"; "$@"; tr '\n' ' ' <"$PROBES"; }
