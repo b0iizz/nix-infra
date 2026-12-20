@@ -540,7 +540,7 @@ in
     # turns it on, phase 5 drops the option.
     presharedKeys = mkOption {
       type = types.bool;
-      default = false;
+      default = true;
       description = ''
         Give every pair of peers a generated preshared key, which keeps
         recorded traffic safe from quantum computers (WireGuard's handshake
