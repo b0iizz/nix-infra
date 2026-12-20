@@ -607,15 +607,12 @@ in
       packages.host-key-cli = host-keys;
       make-shells.default = cli.shellFor host-keys;
 
-      checks.host-keys = pkgs.runCommand "check-host-keys" { } (
-        if halfPaired == [ ] then
-          "touch $out"
-        else
-          ''
-            echo "hosts with half a host key pair: ${toString halfPaired}" >&2
-            echo "run: host-keys list" >&2
-            exit 1
-          ''
-      );
+      # run `host-keys list` to see them
+      checks.host-keys = self.lib.unitCheck pkgs "host-keys" {
+        testNoHalfPairs = {
+          expr = halfPaired;
+          expected = [ ];
+        };
+      };
     };
 }

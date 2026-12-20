@@ -8,7 +8,7 @@
   flake.modules.nixos.desktop =
     { config, ... }:
     let
-      # absent on the hosts of the desktop-roles check, which have no registry
+      # absent on the test hosts of `checks.desktop`, which have no registry
       report = (config.host-context or { }).facter.report or null;
       facter = self.lib.facter;
       items = config.desktop.bar.items;

@@ -1,9 +1,9 @@
-# `checks.desktop-roles`: the `desktop` aspect alone and with `greeter`,
-# `drives` and `fingerprint` evaluates, the parts take from each other only
-# what they registered, and what they registered ends up in the tree of the
-# shell and the greeter.
+# `checks.desktop` (unit, fails at eval) and `checks.desktop-tree` (build):
+# the `desktop` aspect alone and with `greeter`, `drives` and `fingerprint`
+# evaluates, the parts take from each other only what they registered, and
+# what they registered ends up in the tree of the shell and the greeter.
 #
-#   nix build .#checks.x86_64-linux.desktop-roles
+#   nix build .#checks.x86_64-linux.desktop .#checks.x86_64-linux.desktop-tree
 #
 # The contract it tests is in modules/desktop/options.nix. Each feature keeps
 # its own tests next to its code, as `lib.runTests` entries that take the
@@ -20,7 +20,6 @@
 {
   lib,
   self,
-  inputs,
   flake-parts-lib,
   ...
 }:
@@ -38,22 +37,10 @@
     let
       hostWith =
         extra: roles:
-        (inputs.nixpkgs.lib.nixosSystem {
-          modules = [
-            extra
-            {
-              nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-              fileSystems."/" = {
-                device = "none";
-                fsType = "tmpfs";
-              };
-              boot.loader.grub.enable = false;
-              system.stateVersion = "26.05";
-              users.users.alice.isNormalUser = true;
-            }
-          ]
-          ++ map (r: self.modules.nixos.${r}) roles;
-        }).config;
+        self.lib.testHost {
+          system = pkgs.stdenv.hostPlatform.system;
+          inherit roles extra;
+        };
       host = hostWith { };
       # a facter report, as modules/nixos-configurations.nix hands it to a host
       withReport = report: {
@@ -144,7 +131,6 @@
           overlays
           ;
       };
-      failed = lib.runTests (lib.mapAttrs (_: t: t h) config.desktopTests);
 
       # what ShellData holds on the full host
       shellData = pkgs.writeText "shell-data.json" (
@@ -284,8 +270,11 @@
         };
       };
 
-      checks.desktop-roles = pkgs.runCommand "check-desktop-roles" { nativeBuildInputs = [ pkgs.jq ]; } (
-        if failed == [ ] then
+      # the unit tests: the features' and the ones above
+      checks.desktop = self.lib.unitCheck pkgs "desktop" (lib.mapAttrs (_: t: t h) config.desktopTests);
+
+      checks.desktop-tree =
+        pkgs.runCommand "check-desktop-tree" { nativeBuildInputs = [ pkgs.jq ]; }
           # what the parts registered ends up in the tree of the wrapper
           ''
             tree=${tree full}
@@ -401,12 +390,6 @@
               -I $(dirname $ftree)/qml-path-dirs -I lint $(ls lint/*.qml | grep -v '/Theme\.qml$')
 
             touch $out
-          ''
-        else
-          ''
-            echo ${lib.escapeShellArg (lib.generators.toPretty { } failed)} >&2
-            exit 1
-          ''
-      );
+          '';
     };
 }

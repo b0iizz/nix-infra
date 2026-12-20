@@ -97,14 +97,11 @@
       );
     in
     {
-      checks.public-facing = pkgs.runCommand "check-public-facing" { } (
-        if problems == [ ] then
-          "touch $out"
-        else
-          ''
-            printf '%s\n' ${lib.escapeShellArgs problems} >&2
-            exit 1
-          ''
-      );
+      checks.public-facing = self.lib.unitCheck pkgs "public-facing" {
+        testNoProblems = {
+          expr = problems;
+          expected = [ ];
+        };
+      };
     };
 }

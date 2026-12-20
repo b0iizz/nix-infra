@@ -11,7 +11,7 @@
     { config, pkgs, ... }:
     let
       cfg = config.desktop.batteryWarning;
-      # absent on the hosts of the desktop-roles check, which have no registry
+      # absent on the test hosts of `checks.desktop`, which have no registry
       report = (config.host-context or { }).facter.report or null;
       percent =
         default:

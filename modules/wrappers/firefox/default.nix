@@ -31,7 +31,6 @@
 {
   self,
   lib,
-  inputs,
   ...
 }:
 let
@@ -342,90 +341,72 @@ in
 
   perSystem =
     { config, pkgs, ... }:
+    let
+      eval =
+        roles: extra:
+        self.lib.testHost {
+          system = pkgs.stdenv.hostPlatform.system;
+          inherit roles extra;
+        };
+      c = eval [
+        "bitwarden"
+        "keepassxc"
+        "librewolf"
+        "firefox"
+        "desktop"
+      ] { };
+      wrapper = c.wrappers.librewolf;
+      # a role that brings a native host but no extension
+      hostOnly =
+        (eval [ "librewolf" ] { browser.nativeMessagingHosts = [ pkgs.hello ]; }).wrappers.librewolf;
+      ids = lib.attrNames c.programs.firefox.policies.ExtensionSettings;
+    in
     {
       # the password manager roles reach the policies of both browsers and the
-      # native host of the LibreWolf wrapper, and the compositors start that
-      # wrapper, not the plain package
-      checks.browser-extensions =
-        let
-          eval =
-            modules:
-            (inputs.nixpkgs.lib.nixosSystem {
-              modules = [
-                {
-                  nixpkgs.hostPlatform = pkgs.stdenv.hostPlatform.system;
-                  fileSystems."/" = {
-                    device = "none";
-                    fsType = "tmpfs";
-                  };
-                  boot.loader.grub.enable = false;
-                  system.stateVersion = "26.05";
-                }
-              ]
-              ++ modules;
-            }).config;
-          c = eval (
-            map (r: self.modules.nixos.${r}) [
-              "bitwarden"
-              "keepassxc"
-              "librewolf"
-              "firefox"
-              "desktop"
-            ]
-          );
-          wrapper = c.wrappers.librewolf;
-          # a role that brings a native host but no extension
-          hostOnly =
-            (eval [
-              self.modules.nixos.librewolf
-              { browser.nativeMessagingHosts = [ pkgs.hello ]; }
-            ]).wrappers.librewolf;
-          ids = lib.attrNames c.programs.firefox.policies.ExtensionSettings;
-          failed = lib.runTests {
-            testFirefox = {
-              expr = ids;
-              expected = [
-                "keepassxc-browser@keepassxc.org"
-                "{446900e4-71c2-419f-a6a7-df9c091e268b}"
-              ];
-            };
-            testLibrewolf = {
-              expr = lib.attrNames wrapper.policies.ExtensionSettings;
-              expected = [ "*" ] ++ ids;
-            };
-            testNativeHost = {
-              expr = map (h: h.pname) wrapper.nativeMessagingHosts;
-              expected = [ "keepassxc" ];
-            };
-            testNativeHostOnly = {
-              expr = map (h: h.pname) hostOnly.nativeMessagingHosts;
-              expected = [ "hello" ];
-            };
-            testInstalled = {
-              expr = lib.elem wrapper.wrapper c.environment.systemPackages;
-              expected = true;
-            };
-          };
-        in
-        pkgs.runCommand "check-browser-extensions" { nativeBuildInputs = [ pkgs.jq ]; } (
-          if failed == [ ] then
-            # wrapFirefox merges the policies with `//`: what it built must
-            # still block manual installs and keep uBlock Origin
-            ''
-              policies=${wrapper.package}/lib/librewolf/distribution/policies.json
-              jq -e '.policies.ExtensionSettings
-                | .["*"].installation_mode == "blocked"
-                  and has("uBlock0@raymondhill.net")
-                  and has("keepassxc-browser@keepassxc.org")' $policies
-              grep -q keepassxc ${wrapper.package}/bin/librewolf
-              f=${c.programs.niri.package.configuration.constructFiles.generatedConfig.outPath}
-              grep -q librewolf $f
-              if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
-              touch $out
-            ''
-          else
-            "echo ${lib.escapeShellArg (lib.generators.toPretty { } failed)} >&2; exit 1"
-        );
+      # native host of the LibreWolf wrapper
+      checks.firefox = self.lib.unitCheck pkgs "firefox" {
+        testFirefox = {
+          expr = ids;
+          expected = [
+            "keepassxc-browser@keepassxc.org"
+            "{446900e4-71c2-419f-a6a7-df9c091e268b}"
+          ];
+        };
+        testLibrewolf = {
+          expr = lib.attrNames wrapper.policies.ExtensionSettings;
+          expected = [ "*" ] ++ ids;
+        };
+        testNativeHost = {
+          expr = map (h: h.pname) wrapper.nativeMessagingHosts;
+          expected = [ "keepassxc" ];
+        };
+        testNativeHostOnly = {
+          expr = map (h: h.pname) hostOnly.nativeMessagingHosts;
+          expected = [ "hello" ];
+        };
+        testInstalled = {
+          expr = lib.elem wrapper.wrapper c.environment.systemPackages;
+          expected = true;
+        };
+      };
+
+      # wrapFirefox merges the policies with `//`: what it built must still
+      # block manual installs and keep uBlock Origin. The compositors start
+      # the wrapper, not the plain package.
+      checks.firefox-policies =
+        pkgs.runCommand "check-firefox-policies" { nativeBuildInputs = [ pkgs.jq ]; }
+          ''
+            policies=${wrapper.package}/lib/librewolf/distribution/policies.json
+            jq -e '.policies.ExtensionSettings
+              | .["*"].installation_mode == "blocked"
+                and has("uBlock0@raymondhill.net")
+                and has("keepassxc-browser@keepassxc.org")' $policies
+            grep -q keepassxc ${wrapper.package}/bin/librewolf
+            f=${c.programs.niri.package.configuration.constructFiles.generatedConfig.outPath}
+            grep -q librewolf $f
+            if grep -q ${config.packages.librewolf} $f; then echo "$f starts the plain librewolf" >&2; exit 1; fi
+            touch $out
+          '';
     };
 
   # What the roles of one host ask of its browsers, so a password manager role

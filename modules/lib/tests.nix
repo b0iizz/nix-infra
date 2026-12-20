@@ -1,13 +1,17 @@
 # Unit tests for the parts of `self.lib` that silently break things when
 # they change: the IP parser behind every address option, the slot hash that
-# keeps WireGuard addresses stable, and the size parser for disks and swap.
+# keeps WireGuard addresses stable, the size parser for disks and swap, and
+# `unitCheck` itself (modules/lib/testing.nix).
 #
 #   nix build .#checks.x86_64-linux.lib
 { lib, self, ... }:
 let
-  inherit (self.lib) ip stableSlots parseSize;
-
-  fails = x: !(builtins.tryEval (builtins.deepSeq x x)).success;
+  inherit (self.lib)
+    ip
+    stableSlots
+    parseSize
+    fails
+    ;
   fmt = s: ip.format (ip.parse s);
 
   slots =
@@ -254,18 +258,22 @@ in
   perSystem =
     { pkgs, ... }:
     {
-      checks.lib =
-        let
-          failed = lib.runTests tests;
-        in
-        pkgs.runCommand "check-lib" { } (
-          if failed == [ ] then
-            "touch $out"
-          else
-            ''
-              echo ${lib.escapeShellArg (lib.generators.toPretty { } failed)} >&2
-              exit 1
-            ''
-        );
+      checks.lib = self.lib.unitCheck pkgs "lib" (
+        tests
+        // {
+          # a failing set fails evaluation, so `--no-build` sees it
+          testUnitCheckThrows = {
+            expr = fails (
+              self.lib.unitCheck pkgs "x" {
+                testNo = {
+                  expr = 1;
+                  expected = 2;
+                };
+              }
+            );
+            expected = true;
+          };
+        }
+      );
     };
 }

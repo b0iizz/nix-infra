@@ -15,8 +15,8 @@
 # Only bin/git is wrapped, but git-upload-pack, git-receive-pack and
 # git-upload-archive are relative links to it, so they run the wrapper too.
 #
-# `checks.git` runs the wrapper and checks that `.config/git` reaches the persist
-# list of prometheus.
+# `checks.git` checks that `.config/git` reaches the persist list of
+# prometheus; `checks.git-wrapper` runs the wrapper.
 {
   self,
   lib,
@@ -67,53 +67,48 @@ in
 
   perSystem =
     { config, pkgs, ... }:
+    let
+      git = config.packages.git;
+      host = self.nixosConfigurations.prometheus.config;
+      # preservation turns the entries into { directory = "/home/<user>/..."; ... }
+      persisted = lib.concatMap (u: map (d: d.directory) u.directories) (
+        lib.attrValues host.preservation.preserveAt.${host.disko-layouts.impermanence.persistDir}.users
+      );
+      restyled = (git.wrap { theme.colors.base05 = "123456"; }).configuration.theme.colors;
+    in
     {
+      checks.git = self.lib.unitCheck pkgs "git" {
+        testPersist = {
+          expr = git.passthru.persist.directories;
+          expected = [ ".config/git" ];
+        };
+        testPersistReachesHost = {
+          expr = lib.any (lib.hasSuffix "/.config/git") persisted;
+          expected = true;
+        };
+        testThemeLeaf = {
+          expr = [
+            restyled.base05
+            restyled.base00
+          ];
+          expected = [
+            "123456"
+            theme.colors.base00
+          ];
+        };
+      };
 
-      checks.git =
-        let
-          git = config.packages.git;
-          host = self.nixosConfigurations.prometheus.config;
-          # preservation turns the entries into { directory = "/home/<user>/..."; ... }
-          persisted = lib.concatMap (u: map (d: d.directory) u.directories) (
-            lib.attrValues host.preservation.preserveAt.${host.disko-layouts.impermanence.persistDir}.users
-          );
-          restyled = (git.wrap { theme.colors.base05 = "123456"; }).configuration.theme.colors;
-          failed = lib.runTests {
-            testPersist = {
-              expr = git.passthru.persist.directories;
-              expected = [ ".config/git" ];
-            };
-            testPersistReachesHost = {
-              expr = lib.any (lib.hasSuffix "/.config/git") persisted;
-              expected = true;
-            };
-            testThemeLeaf = {
-              expr = [
-                restyled.base05
-                restyled.base00
-              ];
-              expected = [
-                "123456"
-                theme.colors.base00
-              ];
-            };
-          };
-        in
-        pkgs.runCommand "check-git" { } ''
-          ${lib.optionalString (failed != [ ]) ''
-            echo ${lib.escapeShellArg (builtins.toJSON failed)} >&2
-            exit 1
-          ''}
-          export HOME=$TMPDIR
-          unset XDG_CONFIG_HOME
-          # on hosts persistence creates it; git does not
-          mkdir -p "$HOME/.config/git"
-          git=${lib.getExe git}
-          $git --version
-          [ "$($git config init.defaultBranch)" = main ]
-          $git config --global user.name tester
-          grep -q tester "$HOME/.config/git/config"
-          touch $out
-        '';
+      checks.git-wrapper = pkgs.runCommand "check-git-wrapper" { } ''
+        export HOME=$TMPDIR
+        unset XDG_CONFIG_HOME
+        # on hosts persistence creates it; git does not
+        mkdir -p "$HOME/.config/git"
+        git=${lib.getExe git}
+        $git --version
+        [ "$($git config init.defaultBranch)" = main ]
+        $git config --global user.name tester
+        grep -q tester "$HOME/.config/git/config"
+        touch $out
+      '';
     };
 }

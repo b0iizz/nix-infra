@@ -4,7 +4,7 @@
 # folder per feature with its QML and its tests next to the module:
 #
 #   shell/          the quickshell wrapper, Shell.qml, Bar.qml, Theme.qml, and
-#                   check.nix (`checks.desktop-roles`, the shared test hosts)
+#                   check.nix (`checks.desktop` and `desktop-tree`, the shared test hosts)
 #   niri/           the compositor; installs its wrapper as `wrappers.niri`, whose
 #                   `settings` the features write to directly
 #   launcher/  bar/  power/  auth/  wallpaper/  notifications/
