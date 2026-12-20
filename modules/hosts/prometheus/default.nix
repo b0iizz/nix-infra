@@ -3,7 +3,9 @@
 #
 # Prometheus stole fire from the gods and gave it to people; this laptop was
 # the first machine to give its owner NixOS.
-{ lib, withInputs, ... }:
+#
+# atlas's NAS mounted under ~/nas is modules/nas-sftp.
+{ withInputs, ... }:
 withInputs
   {
     nixos-hardware = {
@@ -12,12 +14,7 @@ withInputs
     };
   }
   (
-    {
-      config,
-      inputs,
-      self,
-      ...
-    }:
+    { inputs, self, ... }:
     {
       registry.hosts.prometheus = {
         path = ./.;
@@ -128,105 +125,6 @@ withInputs
                 eduvpn-client
                 gnome-network-displays
               ];
-            }
-          )
-          (
-            { config, ... }:
-            {
-              # joni's key for copyparty's SFTP on atlas, which cannot check
-              # FIDO2 keys: sftp -P 3922 -i ~/.ssh/id_ed25519_nas joni@10.10.0.55:/video
-              # Made by `agenix generate`, which writes the public half next to
-              # the secret; modules/hosts/atlas authorizes it.
-              age.secrets.copyparty-sftp-joni = {
-                path = "${config.users.users.joni.home}/.ssh/id_ed25519_nas";
-                owner = "joni";
-                mode = "0400";
-                generator.script =
-                  {
-                    lib,
-                    pkgs,
-                    file,
-                    name,
-                    ...
-                  }:
-                  ''
-                    dir=$(mktemp -d)
-                    trap 'rm -rf "$dir"' EXIT
-                    ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C ${lib.escapeShellArg name} -f "$dir/key"
-                    cp "$dir/key.pub" ${lib.escapeShellArg "${lib.removeSuffix ".age" file}.pub"}
-                    cat "$dir/key"
-                  '';
-              };
-            }
-          )
-          (
-            let
-              hub = lib.head config.wireguard.resolved.hub.members.atlas.addresses;
-            in
-            {
-              config,
-              lib,
-              pkgs,
-              ...
-            }:
-            let
-              # every volume atlas's copyparty gives joni to read, and joni's
-              # home there, as ~/nas/<name> (/video -> ~/nas/video)
-              atlas = self.nixosConfigurations.atlas.config.copyparty;
-              family = lib.optionals (atlas.groups ? family) atlas.groups.family;
-              reads =
-                perm:
-                lib.hasInfix "r" perm.name
-                && (
-                  perm.value == "*"
-                  || lib.elem "joni" (lib.toList perm.value)
-                  || (lib.elem "@family" (lib.toList perm.value) && lib.elem "joni" family)
-                  || lib.elem "@acct" (lib.toList perm.value)
-                );
-              urls =
-                lib.attrNames (
-                  lib.filterAttrs (url: v: url != "/" && lib.any reads (lib.attrsToList v.access)) atlas.volumes
-                )
-                ++ lib.optional (atlas.homes != null) "/home/joni";
-              nameOf = url: if url == "/home/joni" then "home" else lib.removePrefix "/" url;
-              user = config.users.users.joni;
-              dir = "${user.home}/nas";
-              knownHosts = pkgs.writeText "atlas-sftp-known_hosts" "[${hub}]:3922 ${lib.fileContents ./atlas-sftp-host.pub}\n";
-            in
-            {
-              # SFTP over the hub tunnel with joni's plain key (above), one mount
-              # per volume: only admin may list `/`. Mounted at the first access;
-              # off the tunnel the access fails after a few seconds.
-              fileSystems = lib.listToAttrs (
-                map (
-                  url:
-                  lib.nameValuePair "${dir}/${nameOf url}" {
-                    device = "joni@${hub}:${url}";
-                    fsType = "fuse.sshfs";
-                    options = [
-                      "noauto"
-                      "x-systemd.automount"
-                      "x-systemd.idle-timeout=600"
-                      "x-systemd.mount-timeout=30"
-                      "_netdev"
-                      "allow_other"
-                      "uid=${toString user.uid}"
-                      "gid=${toString config.users.groups.${user.group}.gid}"
-                      "port=3922"
-                      "IdentityFile=${config.age.secrets.copyparty-sftp-joni.path}"
-                      "reconnect"
-                      "ServerAliveInterval=15"
-                      # atlas's SFTP host key, copied from it through the hub
-                      # (copyparty keeps it in /var/lib/copyparty, RSA only);
-                      # check: ssh-keygen -lf the ssh_host_rsa_key there
-                      "StrictHostKeyChecking=yes"
-                      "UserKnownHostsFile=${knownHosts}"
-                    ];
-                  }
-                ) urls
-              );
-              environment.systemPackages = [ pkgs.sshfs ];
-              systemd.tmpfiles.rules = [ "d ${dir} 0755 joni ${user.group} -" ];
             }
           )
         ];

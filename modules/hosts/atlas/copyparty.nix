@@ -1,10 +1,7 @@
-# atlas's copyparty: the accounts, the volumes on the RAID under /data, SFTP
-# through the hub tunnel and nas.grebes.net through phoebe. The role itself
-# is modules/roles/copyparty.nix.
-#
-# Added to registry.hosts.atlas.modules; `config` below is the flake's (the
-# hub addresses, the secrets directory), not atlas's.
-{ config, lib, ... }:
+# atlas's copyparty: the accounts, the volumes on the RAID under /data and
+# nas.grebes.net through phoebe. The role itself is modules/roles/copyparty.nix;
+# SFTP for prometheus is modules/nas-sftp. Added to registry.hosts.atlas.modules.
+{ lib, ... }:
 {
   registry.hosts.atlas.modules = [
     {
@@ -25,20 +22,6 @@
         "anni"
       ];
       copyparty.usernames = true;
-      # SFTP only through the encrypted hub tunnel (modules/hosts/phoebe),
-      # with SSH keys: sftp -P 3922 joni@10.10.0.55:/video (start in a
-      # folder: only admin may list `/` over SFTP)
-      copyparty.sftp.addresses = config.wireguard.resolved.hub.members.atlas.addresses;
-      # a plain key per person (FIDO2 keys do not work); joni's is made by
-      # `agenix generate` for prometheus (modules/hosts/prometheus)
-      copyparty.sftp.keys.joni =
-        let
-          pub = config.registry.secretsDir + "/generated/copyparty-sftp-joni.pub";
-        in
-        lib.optional (builtins.pathExists pub) (lib.fileContents pub);
-      networking.firewall.interfaces.${config.wireguard.resolved.hub.interface}.allowedTCPPorts = [
-        3922
-      ];
       # simple on purpose: 8 pronounceable lowercase letters
       age.secrets.copyparty-atlas-guest.generator.script =
         { pkgs, ... }: lib.mkForce "${pkgs.pwgen}/bin/pwgen -A0 8 1";
