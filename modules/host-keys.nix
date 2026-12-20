@@ -412,7 +412,10 @@ in
             deploy_one "$1" "$force_local" "$target" "$restart"
           }
 
-          # Not pinned: it sends nothing secret and reports a mismatch itself.
+          # Pinned to host.pub as it is in the working tree, so the user's
+          # known_hosts cannot get in the way (OpenSSH's UpdateHostKeys records
+          # whatever keys sshd offers, a stale one too): a machine that does not
+          # serve the registered key fails the login itself.
           cmd_verify() {
             parse_target_opts "$@"
             set -- "''${rest[@]}"
@@ -427,10 +430,7 @@ in
               got=$(awk '{ print $2 }' "$key_path.pub")
               got_age=$(sh -c "$read_age")
             else
-              mapfile -t sshopts < <(jq -r --arg h "$h" '.[$h].sshOpts[]' <<<"$data")
-              mk_tmp
-              # one login for pick_dest and the reads, as in ssh_setup
-              sshopts+=(-o ControlMaster=auto -o "ControlPath=$tmp/%C" -o ControlPersist=30m)
+              ssh_setup "$h" "$(pub_path "$h")"
               pick_dest "$h" "$(field "$h" user)" "''${targets[@]}"
               # shellcheck disable=SC2029
               got=$(ssh "''${sshopts[@]}" "$dest" cat "$key_path.pub" | awk '{ print $2 }')
