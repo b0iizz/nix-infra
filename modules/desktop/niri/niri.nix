@@ -123,6 +123,8 @@
 
         layout = {
           gaps = g.gap;
+          # the wallpaper sits in the backdrop (layer-rules), behind the workspaces
+          background-color = "transparent";
           shadow = {
             on = noArgs;
             softness = 30;
