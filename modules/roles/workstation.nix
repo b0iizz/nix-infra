@@ -5,8 +5,8 @@
 #
 #   roles = [ "workstation" "desktop" "greeter" ];
 #
-# The groups in `registry.userPolicy.roleGroups.workstation` (flake-root.nix)
-# are the ones this role creates (`networkmanager`) or NixOS always has.
+# Every account of `registry.users` joins the groups in `users.accountGroups`
+# below: the ones this role creates (`networkmanager`) or NixOS always has.
 #
 # On a host with `disko-root-impermanence` it keeps the saved networks, paired
 # devices and the home directories below; more are added through `persist.*`.
@@ -20,6 +20,13 @@
     }:
     {
       imports = [ self.modules.nixos.persist ];
+
+      users.accountGroups = [
+        "networkmanager"
+        "audio"
+        "video"
+        "dialout"
+      ];
 
       boot.loader.systemd-boot.enable = lib.mkDefault true;
       # every generation puts its kernel and initrd (~70 MB) on the 1 GiB ESP

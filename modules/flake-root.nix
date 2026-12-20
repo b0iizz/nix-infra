@@ -42,7 +42,7 @@
     uid = 1000;
     admin = true;
     sshKeys = [ ];
-    # Groups for all users of a role are in `registry.userPolicy.roleGroups`.
+    # Groups a role gives every account are set by the role (`users.accountGroups`).
     extraGroups = [ ];
   };
 
@@ -51,15 +51,5 @@
   registry.rootUser = {
     password = "generated";
     sshKeys = [ ];
-  };
-
-  registry.userPolicy = {
-    # Added to all users of hosts with that role.
-    roleGroups.workstation = [
-      "networkmanager"
-      "audio"
-      "video"
-      "dialout"
-    ];
   };
 }

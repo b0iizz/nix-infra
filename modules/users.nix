@@ -158,9 +158,6 @@ let
     root = rcfg.rootUser;
     inherit tokens;
     adminPublicKeys = lib.mapAttrs (name: _: adminPublicKeys name) rcfg.users;
-    roleGroups = lib.unique (
-      lib.concatMap (role: rcfg.userPolicy.roleGroups.${role} or [ ]) host.roles
-    );
     users = filterAttrs (_: u: u.hosts == null || elem host.hostName u.hosts) rcfg.users;
   };
 
@@ -203,23 +200,6 @@ in
         Keys authorized for root on every host and on the installer
         images. Without any, nothing can log in to a fresh install.
       '';
-    };
-
-    userPolicy = {
-
-      roleGroups = mkOption {
-        type = types.attrsOf (types.listOf types.str);
-        default = { };
-        example = {
-          desktop = [ "networkmanager" ];
-        };
-        description = ''
-          Groups added to every user on hosts that have the given role
-          (`registry.hosts.<name>.roles`). The groups must exist on those
-          hosts, so only list groups the role itself creates.
-        '';
-      };
-
     };
 
   };
@@ -343,6 +323,15 @@ in
       {
         imports = [ self.modules.nixos.persist ];
 
+        options.users.accountGroups = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          description = ''
+            Groups every account of `registry.users` on this host is in, set by
+            the roles that create them or need them.
+          '';
+        };
+
         config = {
 
           # accounts and passwords come from this repo only, reset on activation
@@ -356,7 +345,8 @@ in
                 isNormalUser = true;
                 inherit (u) description uid;
                 shell = shellOf u.shell;
-                extraGroups = lib.optional u.admin "wheel" ++ u.extraGroups ++ userAccounts.roleGroups;
+                extraGroups =
+                  lib.optional u.admin "wheel" ++ u.extraGroups ++ lib.unique config.users.accountGroups;
                 openssh.authorizedKeys.keys =
                   u.sshKeys ++ lib.optionals u.admin userAccounts.adminPublicKeys.${name};
               }
