@@ -2,7 +2,8 @@
 # servers, Jellyfin and the like. Running: copyparty (copyparty.nix), a Fabric
 # 26.3 Minecraft server with performance mods at mc.greb.es (role
 # `minecraft-server`, minecraft.nix) and Jellyfin with Quick Sync (role
-# `jellyfin`, jellyfin.nix). This file keeps the host's facts; each of those
+# `jellyfin`, jellyfin.nix) and Firefly III at flyiii.greb.es
+# (firefly-iii.nix). This file keeps the host's facts; each of those
 # adds its own module to `registry.hosts.atlas.modules`.
 #
 # Atlas is the Titan who carries the sky on his shoulders, Prometheus's
