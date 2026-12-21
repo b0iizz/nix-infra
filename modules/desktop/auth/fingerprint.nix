@@ -56,6 +56,12 @@
           greetd.rules.auth.login.modulePath = lib.mkForce "quickshell-greeter-auth";
         })
       ];
+
+      # ponytail: fprintd stays stuck (every scan fails at once) when a sleep cuts
+      # into a scan, and the lock screen runs one whenever the machine sleeps.
+      # Stopped after every sleep, D-Bus starts it afresh on the next scan. Drop
+      # once fprintd recovers by itself.
+      powerManagement.resumeCommands = lib.mkIf config.services.fprintd.enable "${config.systemd.package}/bin/systemctl --no-block stop fprintd.service";
     };
 
   perSystem.desktopTests = {
@@ -80,6 +86,7 @@
           lockReader = lib.hasInfix "pam_fprintd" (h.pam h.full "quickshell-lock-fingerprint").text;
           # without the greeter there is no greeter service
           noGreeter = withReader.security.pam.services ? quickshell-greeter-auth;
+          freshAfterSleep = lib.hasInfix "stop fprintd" h.full.powerManagement.resumeCommands;
         };
         expected = {
           daemon = true;
@@ -90,6 +97,7 @@
           lockPasswordOnly = true;
           lockReader = true;
           noGreeter = false;
+          freshAfterSleep = true;
         };
       };
     testNoReader = h: {
@@ -97,11 +105,13 @@
         daemon = h.withGreeter.services.fprintd.enable;
         shell = (h.quickshell h.withGreeter).data.fingerprint;
         lockReaderService = h.withGreeter.security.pam.services ? quickshell-lock-fingerprint;
+        freshAfterSleep = lib.hasInfix "fprintd" h.withGreeter.powerManagement.resumeCommands;
       };
       expected = {
         daemon = false;
         shell = false;
         lockReaderService = false;
+        freshAfterSleep = false;
       };
     };
     # fprintd turned on without the aspect, as nixpkgs' facter module does
