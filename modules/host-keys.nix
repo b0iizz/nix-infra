@@ -699,7 +699,7 @@ in
             mv aside hosts/h/host-age.pub
 
             # a classical master next to the post-quantum one: nothing is written
-            age-keygen 2>/dev/null | age-keygen -y >secrets/master/x.pub
+            age-keygen -pq=false 2>/dev/null | age-keygen -y >secrets/master/x.pub
             fails $hk generate n
             [ ! -e hosts/n ]
             [ ! -e secrets/host-keys/n.age ]
