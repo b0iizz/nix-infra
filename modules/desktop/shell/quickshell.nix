@@ -42,7 +42,11 @@ in
         self.modules.wrapper.default
       ];
 
-      package = pkgs.quickshell;
+      # ponytail: keeps the NetworkManager backend when NM starts after the shell, as on a
+      # switch (quickshell-nm-late.patch); drop when Quickshell does that itself
+      package = pkgs.quickshell.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./quickshell-nm-late.patch ];
+      });
       # ponytail: its QML2_IMPORT_PATH reaches what the launcher starts;
       # harmless unless a program imports a module named ShellData
       infoModuleName = "ShellData";
