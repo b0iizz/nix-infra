@@ -118,6 +118,15 @@ withInputs
               environment.systemPackages = with pkgs; [
                 eduvpn-client
                 gnome-network-displays
+                orca-slicer
+              ];
+              # OrcaSlicer's printer, filament and process profiles
+              persist.home.directories = [ ".config/OrcaSlicer" ];
+              # Bambu Lab printers announce themselves to OrcaSlicer by SSDP
+              # broadcasts, which the firewall drops as unsolicited
+              networking.firewall.allowedUDPPorts = [
+                1990
+                2021
               ];
             }
           )
