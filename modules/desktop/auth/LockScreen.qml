@@ -17,14 +17,11 @@ Scope {
     id: root
 
     readonly property bool fingerprint: ShellData.fingerprint
-    readonly property int maxFingerprintRetries: 5
     readonly property string user: Quickshell.env("USER") ?? ""
     property bool failed: false
-    property int fingerprintRetries: 0
-    property double fingerStarted: 0
 
     function startFinger() {
-        fingerStarted = Date.now();
+        retry.begin();
         finger.start();
     }
 
@@ -46,7 +43,7 @@ Scope {
             if (!sessionLock.locked)
                 return;
             root.failed = false;
-            root.fingerprintRetries = 0;
+            retry.reset();
             password.start();
             if (root.fingerprint)
                 root.startFinger();
@@ -59,8 +56,8 @@ Scope {
             if (!sessionLock.locked || !root.fingerprint)
                 return;
             finger.abort();
-            root.fingerprintRetries = 0;
-            retry.restart();
+            retry.reset();
+            retry.start();
         }
     }
 
@@ -91,24 +88,14 @@ Scope {
 
         config: "quickshell-lock-fingerprint"
         onCompleted: result => {
-            // A reader that is missing, waking up or has no prints ends at
-            // once: after a few quick retries the next ones come slowly, but
-            // they never stop, so a reader that comes back late (after a
-            // sleep) works again. A timeout (30 s) is not a quick failure:
-            // the screen may stay locked for hours.
-            if (Date.now() - root.fingerStarted > 5000)
-                root.fingerprintRetries = 0;
-            if (!root.unlockOn(result)) {
-                root.fingerprintRetries++;
-                retry.start();
-            }
+            if (!root.unlockOn(result))
+                retry.failed();
         }
     }
 
-    Timer {
+    Retry {
         id: retry
 
-        interval: root.fingerprintRetries > root.maxFingerprintRetries ? 30000 : 1500
         onTriggered: if (sessionLock.locked)
             root.startFinger()
     }
