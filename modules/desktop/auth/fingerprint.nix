@@ -1,18 +1,62 @@
-# Fingerprint login, per host (`roles = [ "fingerprint" ]`): turns fprintd on
-# for a reader the facter report does not know. nixpkgs' facter module
-# already turns it on for a supported USB reader, so the desktop's screens
-# follow `services.fprintd.enable`, whoever set it: the lock screen gets its
-# reader service (lock.nix), and polkit and the greeter ask for the password
-# before the reader (polkit.nix, modules/desktop/greeter). The enrolled fingerprints
+# The fingerprint reader: the `fingerprint` role and every PAM change the
+# screens need for it, with their tests.
+#
+# The role (`roles = [ "fingerprint" ]`) turns fprintd on for a reader the
+# facter report does not know; nixpkgs' facter module already turns it on for a
+# supported USB reader. Everything else here, part of the `desktop` aspect,
+# follows `services.fprintd.enable`, whoever set it. The enrolled fingerprints
 # survive the root wipe through `workstation` (roles/workstation.nix).
 #
-# Note that `services.fprintd` makes NixOS try the reader first in every PAM
-# service that doesn't opt out (sudo, login, ...), it is a system-wide switch.
+# `services.fprintd` makes NixOS try the reader first in every PAM service that
+# doesn't opt out (sudo, login, ...): it is a system-wide switch. The screens
+# opt out, since a reader first hides the password prompt until it gives up:
+#
+#   lock screen    two conversations at once (LockScreen.qml): the stock
+#                  service with the password only, and one with the reader only
+#   login screen   greetd runs one conversation: password first, an empty
+#                  answer falls through to the reader, and the greeter gives
+#                  that answer itself while nothing is typed (Greeter.qml)
+#   polkit         one conversation, password first; Enter moves on to the
+#                  reader, since the agent cannot restart a conversation
 { lib, ... }:
 {
   flake.modules.nixos.fingerprint = {
     services.fprintd.enable = lib.mkDefault true;
   };
+
+  flake.modules.nixos.desktop =
+    { config, pkgs, ... }:
+    let
+      pam = config.security.pam.services;
+      # the reader after the password, in a service with the default rules
+      readerAfterPassword = name: { rules.auth.fprintd.order = pam.${name}.rules.auth.unix.order + 10; };
+    in
+    {
+      key = "modules/desktop/auth/fingerprint.nix";
+
+      security.pam.services = lib.mkMerge [
+        {
+          quickshell-lock.fprintAuth = false;
+          quickshell-lock-fingerprint = lib.mkIf config.services.fprintd.enable {
+            text = ''
+              auth    required ${config.services.fprintd.package}/lib/security/pam_fprintd.so
+              account required ${pkgs.linux-pam}/lib/security/pam_permit.so
+            '';
+          };
+          polkit-1 = readerAfterPassword "polkit-1";
+        }
+        # greetd's stack is `auth substack login`, with the reader first: swap
+        # the substack for one of our own. `login`, the console's, stays as it is.
+        (lib.mkIf config.services.greetd.enable {
+          quickshell-greeter-auth = readerAfterPassword "quickshell-greeter-auth" // {
+            # unlock the keyring with the login password, as `login` does
+            # ponytail: a fingerprint login gives no password, so the keyring stays locked until it asks
+            enableGnomeKeyring = config.services.gnome.gnome-keyring.enable;
+          };
+          greetd.rules.auth.login.modulePath = lib.mkForce "quickshell-greeter-auth";
+        })
+      ];
+    };
 
   perSystem.desktopTests = {
     testFingerprint =

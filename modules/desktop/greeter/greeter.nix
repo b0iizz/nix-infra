@@ -55,19 +55,8 @@
       };
     in
     {
+      # its PAM services: modules/desktop/auth/fingerprint.nix
       imports = [ self.modules.nixos.desktop ];
-
-      # greetd's stack is `auth substack login`, with the reader first. Swap
-      # the substack for one of our own that has the password first, so that
-      # the password prompt is there at once (the reason is in
-      # modules/desktop/auth/polkit.nix). `login`, the console's, stays as it is.
-      security.pam.services.quickshell-greeter-auth.rules.auth.fprintd.order =
-        config.security.pam.services.quickshell-greeter-auth.rules.auth.unix.order + 10;
-      security.pam.services.greetd.rules.auth.login.modulePath = lib.mkForce "quickshell-greeter-auth";
-      # unlock the keyring with the login password, as `login` does
-      # ponytail: a fingerprint login gives no password, so the keyring stays locked until it asks
-      security.pam.services.quickshell-greeter-auth.enableGnomeKeyring =
-        config.services.gnome.gnome-keyring.enable;
 
       services.greetd = {
         enable = true;

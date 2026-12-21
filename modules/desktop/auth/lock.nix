@@ -1,11 +1,11 @@
-# Lock screen, part of the `desktop` aspect: the `LockScreen` overlay, its
-# PAM services (the reader's while fprintd is on), a "Lock" power action, the
-# Mod+Alt+L bind and the lock before every sleep (the user unit
-# `lock-before-sleep`). Idle locking is power/idle.nix.
+# Lock screen, part of the `desktop` aspect: the `LockScreen` overlay, a
+# "Lock" power action, the Mod+Alt+L bind and the lock before every sleep (the
+# user unit `lock-before-sleep`). Its PAM services are fingerprint.nix, idle
+# locking is power/idle.nix.
 { self, lib, ... }:
 {
   flake.modules.nixos.desktop =
-    { config, pkgs, ... }:
+    { pkgs, ... }:
     let
       lock = self.lib.quickshellIpc "lock" "lock";
       # Every sleep locks first, also the lid's, which logind starts without
@@ -23,16 +23,6 @@
     in
     {
       key = "modules/desktop/auth/lock.nix";
-
-      # The screen runs two conversations at once (see LockScreen.qml): the
-      # stock service with the unix password only, and one with the reader only.
-      security.pam.services.quickshell-lock.fprintAuth = false;
-      security.pam.services.quickshell-lock-fingerprint = lib.mkIf config.services.fprintd.enable {
-        text = ''
-          auth    required ${config.services.fprintd.package}/lib/security/pam_fprintd.so
-          account required ${pkgs.linux-pam}/lib/security/pam_permit.so
-        '';
-      };
 
       desktop.overlays.LockScreen.qml = ./LockScreen.qml;
 

@@ -5,7 +5,7 @@
 #
 # Bitwarden only uses a Secret Service, it cannot be one, so the role brings
 # gnome-keyring as the system keyring. The greeter unlocks it with the login
-# password (modules/desktop/greeter/greeter.nix); its keyrings are kept.
+# password (modules/desktop/auth/fingerprint.nix); its keyrings are kept.
 # With the keepassxc role on the same host, KeePassXC is the keyring instead.
 #
 #   roles = [ "workstation" "bitwarden" ];
