@@ -3,18 +3,9 @@
 // starts `ShellData.session` once that worked. What it shows is the AuthView
 // of the lock screen.
 //
-// greetd runs one PAM conversation, which asks for the password first and the
-// reader second (modules/desktop/auth/fingerprint.nix): an empty answer moves
-// on to the reader. While nothing is typed, the screen gives that answer
-// itself, so a finger logs in without a key press. greetd reads nothing while
-// the reader waits, not even a cancel, so a password submitted then is kept
-// and answers the next conversation's prompt; the greeter's scans are short
-// (5 s) for that. After a minute without input the scans stop, so an idle
-// screen does not log a failed login every few seconds; Enter starts them again.
-//
-// ponytail: choosing another user during a scan sends greetd's cancel too
-// late, and the late reply confuses Quickshell's Greetd for a moment; Retry
-// starts a clean conversation after it.
+// With a fingerprint reader greetd's PAM stack asks for the password first and
+// the reader second (modules/desktop/auth/fingerprint.nix): an empty answer
+// moves on to the reader.
 import QtQuick
 import Quickshell
 import Quickshell.Services.Greetd
@@ -27,41 +18,17 @@ FloatingWindow {
     property string message: ""
     property bool isError: false
     property bool failed: false
+    property bool inputEnabled: false
     property bool echo: false
-    // greetd waits for an answer
-    property bool asked: false
-    // this conversation had its first prompt
-    property bool prompted: false
-    // the user answered with a password in this conversation
-    property bool answered: false
-    // a password submitted while greetd was not asking; null for none
-    property var pending: null
-    // a minute without input: the reader waits for Enter
-    property bool idle: false
 
     function begin(name) {
-        retry.stop();
-        if (name !== user)
-            message = "";
+        restart.stop();
         user = name;
+        message = "";
         isError = false;
-        asked = false;
-        prompted = false;
-        answered = false;
-        retry.begin();
+        inputEnabled = false;
         Greetd.cancelSession();
         Greetd.createSession(name);
-    }
-
-    function respond(text) {
-        asked = false;
-        answered = answered || text !== "";
-        Greetd.respond(text);
-    }
-
-    function wake() {
-        idle = false;
-        idleTimer.restart();
     }
 
     visible: true
@@ -72,36 +39,17 @@ FloatingWindow {
         target: Greetd
 
         function onAuthMessage(text, error, responseRequired, echoResponse) {
-            // the first prompt is the password's
-            if (responseRequired && !window.prompted) {
-                window.prompted = true;
-                if (window.pending !== null) {
-                    const typed = window.pending;
-                    window.pending = null;
-                    window.respond(typed);
-                    return;
-                }
-                if (ShellData.fingerprint && !window.idle) {
-                    window.respond("");
-                    return;
-                }
-            }
-            // the end of every short scan, not news
-            if (text === "Verification timed out")
-                return;
             window.message = text;
             window.isError = error;
             window.echo = echoResponse;
-            window.asked = responseRequired;
+            window.inputEnabled = responseRequired;
         }
 
         function onAuthFailure(text) {
-            window.failed = window.answered;
-            window.asked = false;
-            if (window.pending !== null)
-                window.begin(window.user);
-            else
-                retry.failed();
+            window.failed = true;
+            window.inputEnabled = false;
+            // not at once: a PAM error that returns immediately would spin
+            restart.start();
         }
 
         function onReadyToLaunch() {
@@ -109,18 +57,11 @@ FloatingWindow {
         }
     }
 
-    Retry {
-        id: retry
-
-        onTriggered: window.begin(window.user)
-    }
-
     Timer {
-        id: idleTimer
+        id: restart
 
-        interval: 60000
-        running: true
-        onTriggered: window.idle = true
+        interval: 1000
+        onTriggered: window.begin(window.user)
     }
 
     // cage stretches this one window over all screens; each screen gets the
@@ -145,25 +86,14 @@ FloatingWindow {
             message: (window.failed ? "Login failed. " : "") + window.message
             isError: window.isError || window.failed
             echo: window.echo
-            // typing is always possible, also while the reader waits
-            inputEnabled: true
-            hint: !ShellData.fingerprint ? "" : window.idle ? "Password, or press Enter and use the fingerprint reader" : "Password, or touch the fingerprint reader"
+            inputEnabled: window.inputEnabled
+            hint: ShellData.fingerprint ? "Password, or press Enter and use the fingerprint reader" : ""
             onSubmitted: text => {
                 window.failed = false;
-                window.wake();
-                if (window.asked)
-                    window.respond(text);
-                else if (text !== "") {
-                    // used once the current scan is over
-                    window.pending = text;
-                    window.message = "One moment…";
-                    window.isError = false;
-                }
+                Greetd.respond(text);
             }
             onUserChosen: name => {
                 window.failed = false;
-                window.pending = null;
-                window.wake();
                 window.begin(name);
             }
         }
