@@ -6,8 +6,8 @@
 #   desktop.idle.dim       seconds until the screen is dimmed (brightness comes
 #                          back on the first input)
 #   desktop.idle.lock      seconds until the lock screen
-#   desktop.idle.suspend   seconds until suspend, only while on battery (locked
-#                          first, as in the "Suspend" power action)
+#   desktop.idle.suspend   seconds until suspend, only while on battery (the
+#                          "Suspend" power action; lock-before-sleep locks first)
 { self, lib, ... }:
 {
   flake.modules.nixos.desktop =
@@ -63,9 +63,8 @@
           "lock"
         ];
         suspendCommand = [
-          "sh"
-          "-c"
-          "quickshell ipc call lock lock; sleep 1; systemctl suspend"
+          "systemctl"
+          "suspend"
         ];
       };
     };

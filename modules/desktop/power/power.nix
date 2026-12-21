@@ -3,7 +3,8 @@
 # The actions are `desktop.power.actions` (modules/desktop/options.nix): shut down,
 # reboot and suspend are set here, hibernate once there is a resume device
 # (`boot.resumeDevice`, which the disko layouts set for hibernation swap), and
-# log out.
+# log out. They only sleep: lock-before-sleep (modules/desktop/auth/lock.nix)
+# locks before every sleep.
 # Every action is a launcher entry, and the same list is the menu that
 # `quickshell ipc call powermenu toggle` opens and the bar button and
 # Ctrl+Alt+Delete toggle.
@@ -12,12 +13,6 @@
   flake.modules.nixos.desktop =
     { config, ... }:
     let
-      # locked first, or the machine wakes up open
-      sleepAfterLock = verb: [
-        "sh"
-        "-c"
-        "${lib.escapeShellArgs (self.lib.quickshellIpc "lock" "lock")}; sleep 1; systemctl ${verb}"
-      ];
       actions = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.name < b.name)) (
         lib.attrValues config.desktop.power.actions
       );
@@ -46,7 +41,10 @@
         };
         suspend = lib.mkDefault {
           name = "Suspend";
-          exec = sleepAfterLock "suspend";
+          exec = [
+            "systemctl"
+            "suspend"
+          ];
           order = 30;
         };
       };
@@ -55,7 +53,10 @@
       desktop.power.actions.hibernate = lib.mkIf (config.boot.resumeDevice != "") (
         lib.mkDefault {
           name = "Hibernate";
-          exec = sleepAfterLock "hibernate";
+          exec = [
+            "systemctl"
+            "hibernate"
+          ];
           order = 35;
         }
       );
@@ -101,7 +102,7 @@
       };
     };
 
-  # Hibernate is offered where there is a resume device, and locks first
+  # Hibernate is offered where there is a resume device
   perSystem.desktopTests.testHibernate =
     h:
     let
@@ -119,9 +120,8 @@
         noSwap = false;
         swap = true;
         exec = [
-          "sh"
-          "-c"
-          "quickshell ipc call lock lock; sleep 1; systemctl hibernate"
+          "systemctl"
+          "hibernate"
         ];
         entry = true;
         menu = [
