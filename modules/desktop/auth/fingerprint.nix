@@ -14,8 +14,9 @@
 #   lock screen    two conversations at once (LockScreen.qml): the stock
 #                  service with the password only, and one with the reader only
 #   login screen   greetd runs one conversation: password first, an empty
-#                  answer falls through to the reader, and the greeter gives
-#                  that answer itself while nothing is typed (Greeter.qml)
+#                  answer falls through to the reader in short scans, and the
+#                  greeter gives that answer itself while nothing is typed
+#                  (Greeter.qml)
 #   polkit         one conversation, password first; Enter moves on to the
 #                  reader, since the agent cannot restart a conversation
 { lib, ... }:
@@ -48,11 +49,17 @@
         # greetd's stack is `auth substack login`, with the reader first: swap
         # the substack for one of our own. `login`, the console's, stays as it is.
         (lib.mkIf config.services.greetd.enable {
-          quickshell-greeter-auth = readerAfterPassword "quickshell-greeter-auth" // {
-            # unlock the keyring with the login password, as `login` does
-            # ponytail: a fingerprint login gives no password, so the keyring stays locked until it asks
-            enableGnomeKeyring = config.services.gnome.gnome-keyring.enable;
-          };
+          quickshell-greeter-auth = lib.mkMerge [
+            (readerAfterPassword "quickshell-greeter-auth")
+            {
+              # greetd reads nothing while the reader waits, so a password typed
+              # meanwhile waits for the scan to end: keep scans short (Greeter.qml)
+              rules.auth.fprintd.args = [ "timeout=5" ];
+              # unlock the keyring with the login password, as `login` does
+              # ponytail: a fingerprint login gives no password, so the keyring stays locked until it asks
+              enableGnomeKeyring = config.services.gnome.gnome-keyring.enable;
+            }
+          ];
           greetd.rules.auth.login.modulePath = lib.mkForce "quickshell-greeter-auth";
         })
       ];
@@ -79,6 +86,8 @@
           shell = (h.quickshell h.full).data.fingerprint;
           polkit = h.passwordFirst h.full "polkit-1";
           greetd = h.passwordFirst h.full "quickshell-greeter-auth";
+          greetdShortScans = lib.hasInfix "pam_fprintd.so timeout=5" (h.pam h.full "quickshell-greeter-auth")
+          .text;
           greetdUsesIt =
             h.full.security.pam.services.greetd.rules.auth.login.modulePath == "quickshell-greeter-auth";
           # the lock screen's password service must not wait for the reader
@@ -93,6 +102,7 @@
           shell = true;
           polkit = true;
           greetd = true;
+          greetdShortScans = true;
           greetdUsesIt = true;
           lockPasswordOnly = true;
           lockReader = true;
