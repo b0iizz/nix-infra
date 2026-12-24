@@ -125,6 +125,15 @@ withInputs
             images.noninteractive
             (installerBase "kexec" facter)
             { system.kexec-installer.name = "nixos-kexec-installer"; }
+            # ponytail: callPackage fills makeInitrdNG's new `symlinks ? { }`
+            # argument with the `symlinks` package, which netboot's ramdisk
+            # does not override, so make-initrd-ng fails on it. Drop when
+            # nixpkgs passes `symlinks` there or renames the argument.
+            {
+              nixpkgs.overlays = [
+                (_: prev: { makeInitrdNG = args: prev.makeInitrdNG ({ symlinks = { }; } // args); })
+              ];
+            }
           ];
 
           # Written to a stick for machines that cannot be kexec'd, and for
