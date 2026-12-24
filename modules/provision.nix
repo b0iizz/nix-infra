@@ -45,7 +45,15 @@ withInputs
       perSystem =
         { pkgs, inputs', ... }:
         let
-          nixos-anywhere = inputs'.nixos-anywhere.packages.default;
+          # ponytail: nixos-anywhere pairs --chown paths with `pr -2t`, whose
+          # 72-column page cuts a path past ~35 characters
+          # (/etc/ssh/ssh_host_mldsa44_ed25519_key); a wide page until upstream
+          # stops using pr there.
+          nixos-anywhere = inputs'.nixos-anywhere.packages.default.overrideAttrs (old: {
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace src/nixos-anywhere.sh --replace-fail '| pr -2t |' '| pr -2t -w 4096 |'
+            '';
+          });
           # nixpkgs' disko, not the flake input: the input's closure drags in a
           # whole copy of nixpkgs (200 MB), which matters on the ISO.
           disko = pkgs.disko;
