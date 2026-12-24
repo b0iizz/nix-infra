@@ -76,11 +76,12 @@
       persist.directories = [ "/var/lib/docker" ];
 
       networking.firewall = {
-        # web UI; Minecraft (four servers); Satisfactory; ARK
+        # web UI; Minecraft (four servers); Satisfactory (UDP and TCP 7778,
+        # TCP 8889 as its instance sets them); ARK (UDP 7777)
         allowedTCPPorts = [
           8080
-          7777
-          8888
+          7778
+          8889
         ];
         allowedTCPPortRanges = [
           {
