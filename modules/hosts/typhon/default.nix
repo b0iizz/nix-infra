@@ -9,12 +9,14 @@
 # to boot without anyone there). The three 4 TB disks are an older RAID 5 made
 # on Ubuntu, with no backup: disko must never know them. It is only assembled
 # and mounted at /media/data, its old path, which AMP's instance paths name.
-# DHCP; the Fritz!Box hands out 192.168.178.24. A spoke of the `hub` network
-# (modules/hosts/phoebe) and an origin of the public proxy (amp.nix).
+# Static address 192.168.178.11, below the Fritz!Box DHCP range (from .20).
+# A spoke of the `hub` network (modules/hosts/phoebe) and an origin of the
+# public proxy (amp.nix).
 { config, lib, ... }:
 let
   raidUuid = "b26e94da:64e4d9d8:4c7a51ec:444e7108";
   raidFsUuid = "30d0204e-c9e4-4c96-8b8d-a3e0b8518fae";
+  lan = "192.168.178.11";
 in
 {
   registry.hosts.typhon = {
@@ -23,11 +25,11 @@ in
     roles = [ "disko-root-impermanence" ];
     # the LAN when home, else through the hub (modules/hosts/phoebe)
     deploy.targetHosts = [
-      "192.168.178.24"
+      lan
       (lib.head config.wireguard.resolved.hub.members.typhon.addresses)
     ];
     provision.targetUser = "root";
-    provision.targetHost = "192.168.178.24";
+    provision.targetHost = lan;
 
     modules = [
       (
@@ -35,6 +37,17 @@ in
         {
           boot.loader.systemd-boot.enable = true;
           boot.loader.efi.canTouchEfiVariables = true;
+
+          # matched by the MAC so the interface name does not matter
+          networking.useDHCP = false;
+          networking.useNetworkd = true;
+          networking.nameservers = [ "192.168.178.1" ];
+          systemd.network.enable = true;
+          systemd.network.networks."10-lan" = {
+            matchConfig.MACAddress = "30:5a:3a:0c:12:1e";
+            address = [ "${lan}/24" ];
+            gateway = [ "192.168.178.1" ];
+          };
 
           # the NVMe by serial, never one of the RAID's disks
           disk-select.want.root.filter = d: d.serial == "87GS10ZSTNST";

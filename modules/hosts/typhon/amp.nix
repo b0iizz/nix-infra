@@ -1,5 +1,5 @@
 # AMP (CubeCoders' game server panel) on typhon, in mitchtalmadge's
-# amp-dockerized image, at http://192.168.178.24:8080. AMP keeps its own state:
+# amp-dockerized image, at http://192.168.178.11:8080. AMP keeps its own state:
 # its home (ADS01, instances.json, Satisfactory's saves in .config) is
 # /media/data/amp-home, the instances are /media/data/amp/<name>, both on the
 # RAID and both mounted at the paths instances.json names. The image updates
