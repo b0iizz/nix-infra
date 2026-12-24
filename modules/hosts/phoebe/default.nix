@@ -1,8 +1,8 @@
 # Gateway VPS (IONOS, 1 vCPU, 1.8 GiB RAM, public IPv4 and IPv6): the one
 # public address of the fleet.
 #
-# - Hub of the `hub` WireGuard network (hub and spoke) at wg.greb.es: atlas
-#   and prometheus dial it and reach each other through it.
+# - Hub of the `hub` WireGuard network (hub and spoke) at wg.greb.es: atlas,
+#   prometheus and typhon dial it and reach each other through it.
 # - Gateway of the proxy's own `edge` tunnel: terminates TLS (Let's Encrypt,
 #   DNS-01 through Cloudflare, records not proxied) and reverse proxies what
 #   origins `publicProxy.expose`, e.g. nas.grebes.net for copyparty on atlas.
@@ -30,10 +30,14 @@ in
   publicProxy = {
     zones."greb.es" = { };
     zones."grebes.net" = { };
+    zones."grebe-online.com" = { };
     defaultZone = "greb.es";
 
     gateways.phoebe = address;
-    origins = [ "atlas" ];
+    origins = [
+      "atlas"
+      "typhon"
+    ];
 
     tls.acme.challenge = "dns";
     # the provider's resolver kept answering "no such name" for the challenge
@@ -70,6 +74,7 @@ in
       phoebe.endpoint = hubEndpoint;
       atlas = { };
       prometheus = { };
+      typhon = { };
     };
   };
 

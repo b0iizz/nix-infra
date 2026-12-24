@@ -1,4 +1,5 @@
-# Fabric on Minecraft 26.3 at mc.greb.es, port 25565. The game version is
+# Fabric on Minecraft 26.3 at mc.greb.es (public port 25564, found through
+# its SRV record; phoebe's 25565 belongs to typhon). The game version is
 # pinned; the Fabric loader moves with `nix flake update nix-minecraft`.
 # Mods from Modrinth, the newest build for 26.3 each (C2ME and ScalableLux
 # publish alphas only); bump version, file and hash together. More
@@ -108,7 +109,10 @@
             "-XX:+UseTransparentHugePages"
           ];
         };
-        publicProxy.expose.minecraft-survival.subdomain = "mc";
+        publicProxy.expose.minecraft-survival = {
+          subdomain = "mc";
+          publicPort = 25564;
+        };
       }
     )
   ];

@@ -9,8 +9,9 @@
 # to boot without anyone there). The three 4 TB disks are an older RAID 5 made
 # on Ubuntu, with no backup: disko must never know them. It is only assembled
 # and mounted at /media/data, its old path, which AMP's instance paths name.
-# DHCP; the Fritz!Box hands out 192.168.178.24.
-{ lib, ... }:
+# DHCP; the Fritz!Box hands out 192.168.178.24. A spoke of the `hub` network
+# (modules/hosts/phoebe) and an origin of the public proxy (amp.nix).
+{ config, lib, ... }:
 let
   raidUuid = "b26e94da:64e4d9d8:4c7a51ec:444e7108";
   raidFsUuid = "30d0204e-c9e4-4c96-8b8d-a3e0b8518fae";
@@ -20,7 +21,11 @@ in
     path = ./.;
     stateVersion = "26.11";
     roles = [ "disko-root-impermanence" ];
-    deploy.targetHosts = [ "192.168.178.24" ];
+    # the LAN when home, else through the hub (modules/hosts/phoebe)
+    deploy.targetHosts = [
+      "192.168.178.24"
+      (lib.head config.wireguard.resolved.hub.members.typhon.addresses)
+    ];
     provision.targetUser = "root";
     provision.targetHost = "192.168.178.24";
 

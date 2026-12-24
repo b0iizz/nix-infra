@@ -10,9 +10,41 @@
 # container gets a new one per start). The files belong to uid 1001, `amp`
 # here as on Ubuntu before.
 #
+# Public through phoebe (modules/public-proxy/): ARK's game port, UDP 7777, as
+# ark.grebe-online.com, and Minecraft's TCP 25565-25570 at mc.grebe-online.com,
+# 25565 found by its SRV record, the others by port. The web UI and RCON stay
+# on the LAN and the hub.
+#
 # Added to registry.hosts.typhon.modules.
+{ lib, ... }:
 {
   registry.hosts.typhon.modules = [
+    {
+      # one service per port, the proxy forwards no ranges; 25565 owns the
+      # name, its A record covers the others
+      publicProxy.expose = {
+        ark = {
+          protocol = "udp";
+          zone = "grebe-online.com";
+          subdomain = "ark";
+          port = 7777;
+        };
+      }
+      // lib.genAttrs' (lib.range 25565 25570) (
+        port:
+        lib.nameValuePair "minecraft-${toString port}" (
+          {
+            protocol = "tcp";
+            inherit port;
+          }
+          // lib.optionalAttrs (port == 25565) {
+            zone = "grebe-online.com";
+            subdomain = "mc";
+            dns.srv.service = "minecraft";
+          }
+        )
+      );
+    }
     {
       virtualisation.docker.enable = true;
       virtualisation.oci-containers.backend = "docker";
