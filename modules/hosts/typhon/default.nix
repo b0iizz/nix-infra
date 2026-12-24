@@ -9,10 +9,10 @@
 # to boot without anyone there). The three 4 TB disks are an older RAID 5 made
 # on Ubuntu, with no backup: disko must never know them. It is only assembled
 # and mounted at /media/data, its old path, which AMP's instance paths name.
-# Static address 192.168.178.11 on its own site's LAN, not atlas's: both are
-# 192.168.178.0/24, so from the other site deploy falls back to the hub. A
-# spoke of the `hub` network (modules/hosts/phoebe) and an origin of the public
-# proxy (amp.nix).
+# Static address 192.168.178.11 on its own site's LAN, a separate network from
+# atlas's that uses the same range, so from atlas's site deploy falls back to
+# the hub. A spoke of the `hub` network (modules/hosts/phoebe) and an origin
+# of the public proxy (amp.nix).
 { config, lib, ... }:
 let
   raidUuid = "b26e94da:64e4d9d8:4c7a51ec:444e7108";
